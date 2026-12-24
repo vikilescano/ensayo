@@ -1,5 +1,6 @@
 // Ensayo: karaoke, cambio de tono y práctica de canto. Todo corre en el navegador.
 import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16 } from './audio-utils.js';
+import { SERVER_SPACE } from './config.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -186,14 +187,16 @@ async function loadFile(file, record) {
   catch { toast('No pude leer ese archivo. Probá con un MP3 o un WAV.'); drop.hidden = false; $('player').hidden = true; return; }
   const id = record?.id || await fileId(file);
   S.song = { id, name: $('songName').textContent, file, duration: S.mix[0].length / SR };
-  S.voc = null; S.inst = S.mix; S.guide = null; S.key = null; S.bufInst = S.bufVoc = null;
+  S.voc = null; S.inst = S.mix; S.guide = null; S.quality = null; S.key = null; S.bufInst = S.bufVoc = null;
   S.semis = 0; S.speed = 1; $('stOut').textContent = '0'; $('speed').value = 100; $('oSpeed').textContent = '100%';
   P.pos = 0; P.loop = false; P.A = P.B = 0; setLoop(false); trail.length = 0;
   computePeaks();
   const rec = record || await idbGet('songs', id);
   if (rec && rec.vocL) {
     const vL = fromI16(new Int16Array(await rec.vocL.arrayBuffer())), vR = fromI16(new Int16Array(await rec.vocR.arrayBuffer()));
-    if (vL.length === S.mix[0].length) setVocals([vL, vR], false);
+    let inst = null;
+    if (rec.instL) inst = [fromI16(new Int16Array(await rec.instL.arrayBuffer())), fromI16(new Int16Array(await rec.instR.arrayBuffer()))];
+    if (vL.length === S.mix[0].length) { S.quality = rec.quality || 'alta'; setVocals([vL, vR], false, inst); }
     if (rec.guideMidi) S.guide = { hop: rec.guideHop, midi: new Float32Array(await rec.guideMidi.arrayBuffer()) };
     if (rec.key) S.key = rec.key;
   } else if (!rec) {
@@ -209,14 +212,19 @@ async function saveMeta(patch) {
   const rec = await idbGet('songs', S.song.id); if (!rec) return;
   Object.assign(rec, patch); await idbPut('songs', rec);
 }
-function setVocals(v, fresh) {
-  S.voc = v;
-  const n = S.mix[0].length; S.inst = [new Float32Array(n), new Float32Array(n)];
-  for (let c = 0; c < 2; c++) { const m = S.mix[c], vv = v[c], o = S.inst[c]; for (let i = 0; i < n; i++) o[i] = m[i] - vv[i]; }
+function fitLen(ch, n) { return ch.map((a) => { if (a.length === n) return a; const o = new Float32Array(n); o.set(a.subarray(0, Math.min(n, a.length))); return o; }); }
+function setVocals(v, fresh, inst) {
+  const n = S.mix[0].length;
+  S.voc = fitLen(v, n);
+  if (inst) S.inst = fitLen(inst, n);
+  else { S.inst = [new Float32Array(n), new Float32Array(n)]; for (let c = 0; c < 2; c++) { const m = S.mix[c], vv = S.voc[c], o = S.inst[c]; for (let i = 0; i < n; i++) o[i] = m[i] - vv[i]; } }
+  v = S.voc;
   if (fresh) {
     analyze('pitch', monoOf(v), SR).then((r) => { S.guide = { hop: r.hop, midi: r.midi }; saveMeta({ guideHop: r.hop, guideMidi: new Blob([r.midi]) }); }).catch(() => {});
     analyze('key', monoOf(S.inst), SR).then((r) => { S.key = r.key; updateKeyUI(); saveMeta({ key: r.key }); }).catch(() => {});
-    saveMeta({ vocL: new Blob([toI16(v[0])]), vocR: new Blob([toI16(v[1])]) });
+    const meta = { vocL: new Blob([toI16(v[0])]), vocR: new Blob([toI16(v[1])]), quality: S.quality, instL: null, instR: null };
+    if (inst) { meta.instL = new Blob([toI16(S.inst[0])]); meta.instR = new Blob([toI16(S.inst[1])]); }
+    saveMeta(meta);
   }
 }
 function toBuffer(ch) { const b = ctx.createBuffer(2, ch[0].length, SR); b.copyToChannel(ch[0], 0); b.copyToChannel(ch[1], 1); return b; }
@@ -232,8 +240,11 @@ function swapBuffers(inst, voc, ratio) {
 function updateSepUI() {
   const has = !!S.voc;
   $('vocFader').hidden = !has; $('vocHelp').hidden = !has;
-  $('sepTag').textContent = has ? 'Voz separada' : 'Con voz original';
-  $('sepIdle').hidden = has || SEP.running; $('sepRun').hidden = !SEP.running;
+  $('sepTag').textContent = has ? (S.quality === 'rapida' ? 'Voz separada (versión rápida)' : 'Voz separada') : 'Con voz original';
+  const canImprove = has && S.quality === 'rapida';
+  $('sepIdle').hidden = (has && !canImprove) || SEP.running; $('sepRun').hidden = !SEP.running;
+  $('sepBtn').textContent = canImprove ? 'Mejorar la separación' : 'Sacar la voz';
+  $('sepNote').textContent = canImprove ? 'Con el servidor o en una compu queda con mejor calidad.' : 'Deja la pista de karaoke y la melodía para guiarte.';
   if (has) { $('gInst').previousElementSibling.textContent = 'Pista'; }
   else $('gInst').previousElementSibling.textContent = 'Canción';
 }
@@ -284,12 +295,96 @@ function startWorker(model, ep) {
     SEP.workers.push(w);
   });
 }
-$('sepBtn').onclick = runSeparation;
+$('sepBtn').onclick = () => runSeparation();
 $('sepCancel').onclick = () => { cancelSeparation(); toast('Separación cancelada.'); };
-function cancelSeparation() { SEP.cancel = true; for (const w of SEP.workers) w.terminate(); SEP.workers = []; if (SEP.running) { SEP.running = false; updateSepUI(); } }
+function cancelSeparation() { SEP.cancel = true; try { SEP.job?.cancel?.(); } catch {} for (const w of SEP.workers) w.terminate(); SEP.workers = []; if (SEP.running) { SEP.running = false; updateSepUI(); } }
 async function runSeparation() {
   if (SEP.running || !S.mix) return;
   const songId = S.song.id;
+  if (SERVER_SPACE && navigator.onLine !== false) {
+    SEP.running = true; SEP.cancel = false; updateSepUI();
+    let err = null;
+    try { await runServer(songId); SEP.running = false; updateSepUI(); return; }
+    catch (e) { err = e; }
+    SEP.running = false; updateSepUI();
+    if (SEP.cancel || S.song?.id !== songId) return;
+    const msg = String(err && (err.message || err) || '');
+    if (/quota|exceeded|cupo/i.test(msg)) {
+      const m = msg.match(/(\d+):(\d\d):(\d\d)/); const when = m ? ` en ${+m[1] ? m[1] + ' h ' : ''}${+m[2]} min` : ' mañana';
+      const go = await choose('Ya usaste las separaciones gratis de hoy',
+        `Podés volver${when} y sacar la voz con la mejor calidad, o seguir ahora con ${isMobile ? 'una versión más simple: saca bastante la voz, pero pueden quedar restos' : 'esta compu: tarda unos minutos y la calidad es un poco menor'}.`,
+        'Esperar', isMobile ? 'Seguir con menos calidad' : 'Seguir en esta compu');
+      if (!go) { toast('Listo. Cuando vuelvas, tocá "Sacar la voz" de nuevo.'); return; }
+    } else if (isMobile) {
+      const go = await choose('El servidor no responde', 'Podés probar de nuevo en un rato, o seguir ahora con una versión más simple: saca bastante la voz, pero pueden quedar restos.', 'Probar más tarde', 'Seguir con menos calidad');
+      if (!go) return;
+    }
+  } else if (isMobile) {
+    const go = await choose('¿Cómo saco la voz?', 'En el celular, la mejor calidad puede tardar mucho o no alcanzar la memoria. La versión rápida tarda segundos, pero pueden quedar restos de la voz.', 'Probar mejor calidad', 'Versión rápida');
+    if (!go) return runLocal(songId);
+  }
+  return isMobile ? runLight(songId) : runLocal(songId);
+}
+function choose(title, text, a, b) {
+  return new Promise((res) => {
+    $('chTitle').textContent = title; $('chText').textContent = text; $('chA').textContent = a; $('chB').textContent = b;
+    const dlg = $('choice'); dlg.hidden = false; $('chB').focus();
+    const done = (v) => { dlg.hidden = true; $('chA').onclick = $('chB').onclick = null; res(v); };
+    $('chA').onclick = () => done(false); $('chB').onclick = () => done(true);
+  });
+}
+async function runServer(songId) {
+  setSep('Conectando con el servidor…', 0.03);
+  const { Client, handle_file } = await import('./lib/gradio-client.js');
+  const app = await Promise.race([Client.connect(SERVER_SPACE), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
+  if (SEP.cancel) throw new Error('cancelled');
+  setSep('Subiendo la canción…', 0.08);
+  const job = app.submit('/separar', [handle_file(S.song.file)]);
+  SEP.job = job;
+  let data = null; const t0 = performance.now();
+  const tick = setInterval(() => { const s = (performance.now() - t0) / 1000; if (!data) setSep(`Sacando la voz en el servidor… ${Math.round(s)} s`, Math.min(0.85, 0.1 + s / 120)); }, 1000);
+  try {
+    for await (const ev of job) {
+      if (SEP.cancel) throw new Error('cancelled');
+      if (ev.type === 'status') {
+        if (ev.stage === 'error') throw new Error(ev.message || 'error del servidor');
+        if (ev.stage === 'pending' && ev.position > 0) setSep(`Esperando turno en el servidor (${ev.position} antes que vos)…`);
+      } else if (ev.type === 'data') { data = ev.data; break; }
+    }
+  } finally { clearInterval(tick); SEP.job = null; }
+  if (!data || !data[0] || !data[1]) throw new Error('respuesta vacía');
+  setSep('Bajando la voz y la pista…', 0.9);
+  const get = async (fd) => decode(await (await fetch(fd.url)).blob());
+  const [voc, inst] = await Promise.all([get(data[0]), get(data[1])]);
+  if (S.song?.id !== songId) return;
+  S.quality = 'alta';
+  setVocals(voc, true, inst);
+  $('gVoc').value = 0; $('oVoc').textContent = '0';
+  updateSepUI(); applyRaw();
+  toast('Listo: la voz quedó separada. Subí "Voz guía" si querés escucharla bajito.');
+}
+async function runLight(songId) {
+  SEP.running = true; SEP.cancel = false; updateSepUI();
+  setSep('Sacando la voz (versión rápida)…', 0.05);
+  try {
+    const w = new Worker(new URL('./light-worker.js', import.meta.url), { type: 'module' });
+    SEP.workers.push(w);
+    const voc = await new Promise((res, rej) => {
+      w.onmessage = (e) => { if (e.data.type === 'progress') setSep('Sacando la voz (versión rápida)…', 0.05 + 0.9 * e.data.p); else res(e.data.vocals); };
+      w.onerror = (e) => rej(new Error(e.message || 'worker'));
+      w.postMessage({ L: S.mix[0].slice(), R: S.mix[1].slice(), sr: SR });
+    });
+    w.terminate(); SEP.workers = [];
+    if (S.song?.id !== songId) return;
+    S.quality = 'rapida';
+    setVocals(voc, true);
+    $('gVoc').value = 0; $('oVoc').textContent = '0';
+    applyRaw();
+    toast('Listo, con la versión rápida. Si quedan restos de voz, más tarde podés tocar "Mejorar la separación".', 6500);
+  } catch (e) { if (!SEP.cancel) toast('No se pudo separar la voz: ' + (e.message || e)); }
+  finally { SEP.running = false; SEP.cancel = false; updateSepUI(); }
+}
+async function runLocal(songId) {
   SEP.running = true; SEP.cancel = false; updateSepUI();
   try {
     setSep('Bajando el modelo de separación (una sola vez, unos 175 MB)…', 0);
@@ -337,6 +432,7 @@ async function runSeparation() {
     for (let c = 0; c < 2; c++) { const v = voc[c]; for (let i = 0; i < n; i++) v[i] /= wsum[i] || 1; }
     cancelSeparation(); SEP.cancel = false;
     if (S.song?.id !== songId) return;
+    S.quality = 'alta';
     setVocals(voc, true);
     $('gVoc').value = 0; $('oVoc').textContent = '0';
     updateSepUI(); applyRaw();

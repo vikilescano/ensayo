@@ -18,3 +18,8 @@ Componentes de terceros incluidos:
    Código fuente: https://github.com/breakfastquay/rubberband
 
 4. lamejs (codificador MP3 en JavaScript), licencia LGPL-3.0. https://github.com/zhuker/lamejs (lib/).
+
+5. Cliente de Gradio (@gradio/client), licencia Apache-2.0, para hablar con el servidor (lib/gradio-client.js).
+
+6. Servidor (carpeta servidor-hf, se sube a Hugging Face): audio-separator (MIT) con el modelo Mel-Band RoFormer
+   de Kimberley Jensen (MIT).

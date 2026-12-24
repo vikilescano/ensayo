@@ -113,6 +113,10 @@ footer a{color:inherit}
 .help li{margin:.45em 0;padding-left:.2em}
 .help li::marker{font-weight:800;color:var(--red2)}
 .sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.modal{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:10}
+.modal[hidden]{display:none}
+.mbox{background:var(--bg);color:var(--ink);border-radius:18px;padding:22px;max-width:480px;display:grid;gap:14px;font-size:18px}
+.mbox .btn{flex:1 1 180px}
 details summary{cursor:pointer;font-weight:600;min-height:32px}
 </style>
 </head>
@@ -121,7 +125,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
   <div class="wrap">
     <div class="top">
       <h1>Ensayo<span class="dot"></span></h1>
-      <p class="sub">Karaoke con tu propia canción, cambio de tono con calidad de estudio y práctica de afinación. Todo corre en tu navegador: tus archivos no salen de tu dispositivo.</p>
+      <p class="sub">Karaoke con tu propia canción, cambio de tono con calidad de estudio y práctica de afinación. Gratis y sin cuenta. Para sacar la voz con la mejor calidad, la canción se procesa en un servidor gratuito y se borra al rato.</p>
     </div>
     <nav role="tablist">
       <button role="tab" id="tab-song" aria-selected="true" aria-controls="v-song">Canción</button>
@@ -292,7 +296,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
       <article>
         <h3>Cantar</h3>
         <ol>
-          <li>Tocá <b>Sacar la voz</b> para dejar solo la música. En una compu tarda unos minutos; en el celular puede tardar mucho.</li>
+          <li>Tocá <b>Sacar la voz</b> para dejar solo la música. Suele tardar alrededor de un minuto. Cada persona puede hacer unas 2 canciones por día con la mejor calidad; después la app te ofrece esperar o seguir con una versión más simple.</li>
           <li>Con <b>+</b> y <b>−</b> subís o bajás el tono hasta que te quede cómodo.</li>
           <li>Tocá <b>▶</b> para escuchar, o <b>Grabar toma</b> para grabarte cantando encima. Con auriculares sale mejor.</li>
         </ol>
@@ -305,9 +309,16 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
 
 <footer>
   <div class="wrap">
-    <p>Ensayo es gratis y no usa servidores: la separación de voz, el cambio de tono y la grabación se hacen en tu dispositivo. En computadora anda mucho mejor que en el celular. Separación de voz con <a href="https://github.com/facebookresearch/demucs">Demucs v4</a> (Meta; modelo para uso personal y de investigación) portado por <a href="https://github.com/bakkot/demucs-js">demucs-js</a> sobre <a href="https://onnxruntime.ai">ONNX Runtime</a>. Cambio de tono con <a href="https://breakfastquay.com/rubberband/">Rubber Band Library</a> (GPL). MP3 con <a href="https://github.com/zhuker/lamejs">lamejs</a> (LGPL). Detalles en <a href="LICENSES.txt">LICENSES.txt</a>.</p>
+    <p>Ensayo es gratis. El cambio de tono, la grabación y los calentamientos se hacen en tu dispositivo. Para sacar la voz usa un servidor gratuito en Hugging Face con el modelo Mel-Band RoFormer (MIT); si no está disponible, la saca en tu dispositivo con <a href="https://github.com/facebookresearch/demucs">Demucs v4</a> (Meta; modelo para uso personal y de investigación) portado por <a href="https://github.com/bakkot/demucs-js">demucs-js</a> sobre <a href="https://onnxruntime.ai">ONNX Runtime</a>. Cambio de tono con <a href="https://breakfastquay.com/rubberband/">Rubber Band Library</a> (GPL). MP3 con <a href="https://github.com/zhuker/lamejs">lamejs</a> (LGPL). Detalles en <a href="LICENSES.txt">LICENSES.txt</a>.</p>
   </div>
 </footer>
+<div class="modal" id="choice" hidden role="dialog" aria-modal="true" aria-labelledby="chTitle">
+  <div class="mbox">
+    <h2 id="chTitle"></h2>
+    <p id="chText"></p>
+    <div class="row"><button class="btn" id="chA"></button><button class="btn primary" id="chB"></button></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="app.js"></script>
 </body>
