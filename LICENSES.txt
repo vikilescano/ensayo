@@ -1,0 +1,20 @@
+Ensayo: karaoke y práctica de canto
+====================================
+
+Código de la app (index.html, app.js, audio-utils.js y workers): libre para usar, copiar y modificar.
+
+Componentes de terceros incluidos:
+
+1. Separación de voz: Hybrid Transformer Demucs v4 (Meta AI Research, https://github.com/facebookresearch/demucs).
+   Conversión a ONNX y código de pre/post-proceso (sep/apply.js, sep/dsp.js, sep/wav-utils.js) de demucs-js,
+   Kevin Gibbons, licencia MIT (ver sep/DEMUCS-JS-LICENSE.md). El archivo de pesos (model/htdemucs.part*.bin)
+   deriva de los pesos publicados por Meta y, según demucs-js, está disponible solo para uso personal y de
+   investigación: no usar con fines comerciales.
+
+2. ONNX Runtime Web (Microsoft), licencia MIT. https://github.com/microsoft/onnxruntime (ort/).
+
+3. Rubber Band Library v3 (Particular Programs Ltd / Breakfast Quay), licencia GPL-2.0, compilada a WASM por el
+   proyecto Echogarden (https://github.com/echogarden-project/rubberband-wasm). Texto de la licencia en rb/COPYING.
+   Código fuente: https://github.com/breakfastquay/rubberband
+
+4. lamejs (codificador MP3 en JavaScript), licencia LGPL-3.0. https://github.com/zhuker/lamejs (lib/).

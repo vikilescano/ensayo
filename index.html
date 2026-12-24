@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ensayo">
+<meta name="theme-color" content="#e8322b">
+<title>Ensayo</title>
+<meta name="claude:search" content="Ensayo es una app gratuita para practicar canto que corre en el navegador: subís una canción, le saca la voz para dejar la pista de karaoke, cambia el tono y la velocidad con calidad de estudio, y grabás tus tomas viendo tu afinación contra la melodía original. Incluye calentamientos vocales con piano y una biblioteca de canciones guardada en el propio navegador. Se parece a Moises, Smule o un afinador de karaoke.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111111);--ink:light-dark(#111111,#f2f2f0);--mute:light-dark(#5d5d5a,#a9a9a4);--panel:light-dark(#efefec,#1d1d1c);--line:light-dark(#d9d9d4,#333331);--red:#e8322b;--red2:light-dark(#c4221c,#ff5a4f);--ok:light-dark(#127a4b,#4fd18d);--guide:light-dark(#111111,#f2f2f0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Archivo Narrow",Archivo,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,6vw,48px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:700}
+h3{font-size:18px;font-weight:700}
+p{margin:.4em 0}
+small,.mute{color:var(--mute)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+header{border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;align-items:end;gap:10px 24px;padding:18px 0 0}
+.top .sub{flex:1 1 280px;color:var(--mute);padding-bottom:6px}
+.dot{display:inline-block;width:.42em;height:.42em;border-radius:50%;background:var(--red);vertical-align:.35em;margin-left:.08em}
+nav{display:flex;gap:4px;margin-top:14px;overflow-x:auto}
+nav button{border:0;background:none;font:600 16px Archivo,sans-serif;color:var(--mute);padding:12px 14px;border-bottom:3px solid transparent;min-height:44px;cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+button,select,input{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;font-size:17px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.rec{background:var(--red);color:#fff;border-color:var(--red)}
+.btn.rec.on{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.65}}
+@media (prefers-reduced-motion:reduce){.btn.rec.on{animation:none}}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.icon{width:54px;padding:0;font-size:20px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+main{padding:20px 0 40px}
+.view[hidden]{display:none!important}
+.drop{border:2px dashed var(--line);border-radius:16px;padding:48px 20px;text-align:center;display:grid;gap:10px;place-items:center;cursor:pointer;min-height:44vh;align-content:center}
+.drop.over{border-color:var(--red);background:var(--panel)}
+.drop strong{font:700 clamp(24px,4vw,34px)/1.1 "Archivo Narrow",sans-serif}
+.songhead{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;margin-bottom:12px}
+.songhead h2{font-size:clamp(22px,3.4vw,30px)}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--panel);font-size:14px;font-weight:600}
+.stage{position:relative;border-radius:16px;overflow:hidden;background:var(--panel)}
+#lane{display:block;width:100%;height:clamp(240px,42vh,440px)}
+.readout{position:absolute;left:14px;top:10px;display:flex;gap:18px;flex-wrap:wrap;pointer-events:none}
+.readout div{font:600 13px Archivo,sans-serif;color:var(--mute)}
+.readout b{display:block;font:700 26px/1 "Archivo Narrow",sans-serif;color:var(--ink)}
+.readout .you b{color:var(--red2)}
+.score{position:absolute;right:14px;top:10px;text-align:right;font:600 13px Archivo;color:var(--mute);pointer-events:none}
+.score b{display:block;font:800 34px/1 "Archivo Narrow";color:var(--ink)}
+#wave{display:block;width:100%;height:64px;cursor:pointer;touch-action:none;margin-top:10px}
+.transport{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 18px}
+.time{font:600 16px "Archivo Narrow";min-width:110px;font-variant-numeric:tabular-nums}
+.spacer{flex:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.card{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:12px;align-content:start}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label{font-weight:600;font-size:15px}
+.fader{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:10px;align-items:center}
+input[type=range]{width:100%;accent-color:var(--red);height:44px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper output{font:800 36px/1 "Archivo Narrow";min-width:2.6em;text-align:center;font-variant-numeric:tabular-nums}
+.keyline{font-size:15px}
+.switch{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500}
+.switch input{width:22px;height:22px;accent-color:var(--red)}
+.takes{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.takes li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--bg);border-radius:10px;padding:8px 10px}
+.takes .nm{flex:1 1 140px;font-weight:600}
+.small{min-height:36px;padding:0 10px;font-size:14px}
+.note{font-size:14px;color:var(--mute)}
+.warn{font-size:14px;color:var(--red2)}
+/* warmups */
+.wu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px}
+@media(max-width:820px){.wu{grid-template-columns:minmax(0,1fr)}}
+.ex{display:grid;gap:8px}
+.ex button{text-align:left;display:grid;gap:2px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer;min-height:44px}
+.ex button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
+.ex b{font:700 17px "Archivo Narrow"}
+.ex span{font-size:14px;color:var(--mute)}
+.wustage{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:14px}
+.big{font:800 clamp(56px,10vw,96px)/1 "Archivo Narrow";letter-spacing:-.02em}
+.big small{font-size:.35em;font-weight:600;color:var(--mute);letter-spacing:0}
+#kbd{display:block;width:100%;height:120px}
+.lib{display:grid;gap:10px;list-style:none;padding:0;margin:0}
+.lib li{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--panel);border-radius:12px;padding:12px 14px}
+.lib .nm{flex:1 1 220px}
+.lib .nm b{display:block}
+footer{border-top:1px solid var(--line);padding:18px 0 30px;font-size:14px;color:var(--mute)}
+footer a{color:inherit}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;max-width:min(92vw,560px);z-index:9;box-shadow:0 6px 20px #0004}
+.toast[hidden]{display:none}
+.hint{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--mute)}
+.help{display:grid;gap:14px;max-width:1100px}
+.help .lead{font-size:20px}
+.helpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+.help article{background:var(--panel);border-radius:16px;padding:20px;font-size:19px;line-height:1.5}
+.help h3{font-size:24px;margin-bottom:6px}
+.help ol{padding-left:1.4em;margin:.4em 0}
+.help li{margin:.45em 0;padding-left:.2em}
+.help li::marker{font-weight:800;color:var(--red2)}
+.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>Ensayo<span class="dot"></span></h1>
+      <p class="sub">Karaoke con tu propia canción, cambio de tono con calidad de estudio y práctica de afinación. Todo corre en tu navegador: tus archivos no salen de tu dispositivo.</p>
+    </div>
+    <nav role="tablist">
+      <button role="tab" id="tab-song" aria-selected="true" aria-controls="v-song">Canción</button>
+      <button role="tab" id="tab-warm" aria-selected="false" aria-controls="v-warm">Calentamiento</button>
+      <button role="tab" id="tab-lib" aria-selected="false" aria-controls="v-lib">Mis canciones</button>
+      <button role="tab" id="tab-help" aria-selected="false" aria-controls="v-help">Ayuda</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- SONG -->
+  <section id="v-song" class="view" role="tabpanel">
+    <label id="drop" class="drop" for="file">
+      <strong>Subí una canción</strong>
+      <span class="mute">MP3, WAV, M4A u OGG. Arrastrala acá o tocá para elegir.</span>
+      <span class="btn primary">Elegir archivo</span>
+      <input id="file" class="sr" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac">
+    </label>
+
+    <div id="player" hidden>
+      <div class="songhead">
+        <h2 id="songName">Canción</h2>
+        <span class="tag" id="keyTag">Tonalidad: analizando…</span>
+        <span class="tag" id="sepTag">Con voz original</span>
+        <span class="spacer"></span>
+        <button class="btn small" id="newSong">Otra canción</button>
+      </div>
+      <div class="stage">
+        <canvas id="lane" aria-label="Melodía de la voz y tu afinación"></canvas>
+        <div class="readout">
+          <div>Nota de la melodía<b id="tgtNote">—</b></div>
+          <div class="you">Tu nota<b id="youNote">—</b></div>
+        </div>
+        <div class="score" id="scoreBox" hidden>Afinación<b id="score">—</b></div>
+      </div>
+      <canvas id="wave" aria-label="Forma de onda: tocá para ir a un punto, arrastrá para repetir un tramo"></canvas>
+      <div class="transport">
+        <button class="btn icon primary" id="play" aria-label="Reproducir">▶</button>
+        <button class="btn icon" id="back" aria-label="Atrás 5 segundos">−5</button>
+        <button class="btn icon" id="fwd" aria-label="Adelante 5 segundos">+5</button>
+        <span class="time" id="time">0:00 / 0:00</span>
+        <button class="btn small" id="loopBtn" aria-pressed="false">Repetir tramo</button>
+        <span class="spacer"></span>
+        <button class="btn" id="micBtn" aria-pressed="false">Ver mi afinación</button>
+        <button class="btn rec" id="recBtn">● Grabar toma</button>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Voz y pista</h3>
+          <div id="sepIdle" class="row">
+            <button class="btn primary" id="sepBtn">Sacar la voz</button>
+            <span class="note" id="sepNote">Deja la pista de karaoke y la melodía para guiarte.</span>
+          </div>
+          <div id="sepRun" hidden>
+            <div class="row"><span id="sepStatus">Preparando…</span><span class="spacer"></span><button class="btn small" id="sepCancel">Cancelar</button></div>
+            <div class="bar"><i id="sepBar"></i></div>
+          </div>
+          <div class="fader"><label for="gInst">Pista</label><input type="range" id="gInst" min="0" max="120" value="100"><output id="oInst">100</output></div>
+          <div class="fader" id="vocFader" hidden><label for="gVoc">Voz guía</label><input type="range" id="gVoc" min="0" max="120" value="0"><output id="oVoc">0</output></div>
+          <p class="note" id="vocHelp" hidden>Voz guía en 0 es karaoke puro. Subila un poco para aprender la melodía.</p>
+          <p class="note" id="devNote"></p>
+        </div>
+
+        <div class="card">
+          <h3>Tono y velocidad</h3>
+          <div class="stepper">
+            <button class="btn icon" id="stDown" aria-label="Bajar medio tono">−</button>
+            <output id="stOut">0</output>
+            <button class="btn icon" id="stUp" aria-label="Subir medio tono">+</button>
+            <span class="note">semitonos</span>
+          </div>
+          <p class="keyline" id="keyLine"></p>
+          <div class="fader"><label for="speed">Velocidad</label><input type="range" id="speed" min="50" max="125" step="5" value="100"><output id="oSpeed">100%</output></div>
+          <label class="switch"><input type="checkbox" id="formants" checked> Conservar el timbre al cambiar de tono</label>
+          <div id="rbRun" hidden><div class="row"><span id="rbStatus">Procesando…</span></div><div class="bar"><i id="rbBar"></i></div></div>
+          <div class="row"><button class="btn small" id="dlTrack">Descargar pista (MP3)</button><span class="note" id="dlNote"></span></div>
+        </div>
+
+        <div class="card">
+          <h3>Tus tomas</h3>
+          <p class="note" id="recHelp">Con auriculares la toma queda limpia. Tocá Grabar: arranca la pista desde donde estás (o desde el tramo que repetís) y grabás encima.</p>
+          <ul class="takes" id="takes"></ul>
+          <details>
+            <summary>Ajuste de sincronía</summary>
+            <div class="fader"><label for="lat">Corrimiento</label><input type="range" id="lat" min="-200" max="300" step="5" value="0"><output id="oLat">0 ms</output></div>
+            <p class="note">Si tu voz suena adelantada, subilo; si suena atrasada, bajalo. Ya descuento la demora que informa tu dispositivo.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WARMUP -->
+  <section id="v-warm" class="view" role="tabpanel" hidden>
+    <div class="wu">
+      <div class="card">
+        <h3>Tu registro</h3>
+        <div class="row">
+          <select id="voice" aria-label="Tipo de voz">
+            <option value="soprano">Soprano (Do4 a La5)</option>
+            <option value="mezzo" selected>Mezzo (La3 a Fa5)</option>
+            <option value="contralto">Contralto (Fa3 a Re5)</option>
+            <option value="tenor">Tenor (Do3 a La4)</option>
+            <option value="baritono">Barítono (La2 a Fa4)</option>
+          </select>
+        </div>
+        <div class="fader"><label for="wTempo">Tempo</label><input type="range" id="wTempo" min="60" max="140" step="5" value="92"><output id="oTempo">92</output></div>
+        <div class="ex" id="exList"></div>
+        <button class="btn" id="routine">Rutina completa (los 6 seguidos)</button>
+      </div>
+      <div class="wustage">
+        <div class="row"><h2 id="exName">Elegí un ejercicio</h2><span class="spacer"></span><button class="btn" id="wMic" aria-pressed="false">Ver mi afinación</button></div>
+        <p id="exTip" class="mute">Cada ejercicio sube de a medio tono dentro de tu registro y después baja. Escuchás el acorde, y después cantás.</p>
+        <div class="row" style="align-items:end;gap:28px">
+          <div class="big" id="wTarget">—<small> nota</small></div>
+          <div class="big" id="wYou" style="color:var(--red2)">—<small> vos</small></div>
+        </div>
+        <canvas id="kbd" aria-label="Teclado con la nota a cantar"></canvas>
+        <div class="row"><button class="btn primary" id="wStart">Empezar</button><span class="note" id="wStatus"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section id="v-lib" class="view" role="tabpanel" hidden>
+    <div class="row" style="margin-bottom:12px"><h2>Mis canciones</h2><span class="spacer"></span><span class="note" id="storage"></span></div>
+    <p class="note">Se guardan en este navegador, con la voz ya separada, para abrirlas al toque la próxima vez.</p>
+    <ul class="lib" id="lib"></ul>
+  </section>
+
+  <!-- HELP -->
+  <section id="v-help" class="view help" role="tabpanel" hidden>
+    <h2>Cómo usar Ensayo</h2>
+    <p class="lead">Es gratis, no hace falta cuenta y no instala nada. Funciona en el navegador del celular o de la compu.</p>
+
+    <div class="helpgrid">
+      <article>
+        <h3>Ponerla en la pantalla del iPhone</h3>
+        <ol>
+          <li>Abrí el link de Ensayo en <b>Safari</b> (la brújula azul).</li>
+          <li>Tocá el botón <b>Compartir</b>: el cuadrado con una flecha hacia arriba, abajo en el medio.</li>
+          <li>Bajá un poco y tocá <b>Agregar a inicio</b>.</li>
+          <li>Tocá <b>Agregar</b>, arriba a la derecha.</li>
+        </ol>
+        <p>Listo: queda un ícono rojo de Ensayo junto a tus otras apps.</p>
+      </article>
+      <article>
+        <h3>Ponerla en la pantalla de un Android</h3>
+        <ol>
+          <li>Abrí el link de Ensayo en <b>Chrome</b>.</li>
+          <li>Tocá los <b>tres puntitos</b> de arriba a la derecha.</li>
+          <li>Tocá <b>Agregar a la pantalla principal</b> (en algunos dice <b>Instalar app</b>).</li>
+          <li>Tocá <b>Agregar</b> o <b>Instalar</b>.</li>
+        </ol>
+        <p>Listo: queda el ícono de Ensayo en tu pantalla.</p>
+      </article>
+      <article>
+        <h3>Subir una canción</h3>
+        <ol>
+          <li>Tocá <b>Elegir archivo</b>.</li>
+          <li>En iPhone tocá <b>Explorar</b> o <b>Archivos</b>; en Android, <b>Archivos</b> o <b>Descargas</b>.</li>
+          <li>Elegí la canción (un archivo MP3 o parecido).</li>
+        </ol>
+        <p>Si la canción te llegó por WhatsApp: abrila, tocá Compartir y elegí <b>Guardar en Archivos</b> (iPhone) o <b>Descargar</b> (Android). Después buscala desde el paso 2.</p>
+      </article>
+      <article>
+        <h3>Cantar</h3>
+        <ol>
+          <li>Tocá <b>Sacar la voz</b> para dejar solo la música. En una compu tarda unos minutos; en el celular puede tardar mucho.</li>
+          <li>Con <b>+</b> y <b>−</b> subís o bajás el tono hasta que te quede cómodo.</li>
+          <li>Tocá <b>▶</b> para escuchar, o <b>Grabar toma</b> para grabarte cantando encima. Con auriculares sale mejor.</li>
+        </ol>
+        <p>La línea gris es la melodía. Si activás <b>Ver mi afinación</b>, tu voz aparece en verde cuando estás afinada y en rojo cuando no.</p>
+      </article>
+    </div>
+    <p class="note">La primera vez el navegador te va a pedir permiso para usar el micrófono: tocá <b>Permitir</b>. Si en el iPhone no se escucha nada, revisá que el botón de silencio del costado no esté activado y subí el volumen.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Ensayo es gratis y no usa servidores: la separación de voz, el cambio de tono y la grabación se hacen en tu dispositivo. En computadora anda mucho mejor que en el celular. Separación de voz con <a href="https://github.com/facebookresearch/demucs">Demucs v4</a> (Meta; modelo para uso personal y de investigación) portado por <a href="https://github.com/bakkot/demucs-js">demucs-js</a> sobre <a href="https://onnxruntime.ai">ONNX Runtime</a>. Cambio de tono con <a href="https://breakfastquay.com/rubberband/">Rubber Band Library</a> (GPL). MP3 con <a href="https://github.com/zhuker/lamejs">lamejs</a> (LGPL). Detalles en <a href="LICENSES.txt">LICENSES.txt</a>.</p>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
