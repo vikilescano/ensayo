@@ -4,7 +4,7 @@ self.onmessage = (e) => {
   const { L, R, sr } = e.data;
   const N = 4096, H = 1024, n = L.length, half = N / 2;
   const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = Math.sqrt(0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
-  const vL = new Float32Array(n + N), vR = new Float32Array(n + N), norm = new Float32Array(n + N);
+  const out = new Float32Array(n); // un solo canal: la voz del centro es igual en los dos lados (ahorra memoria en temas largos)
   const lr = new Float32Array(N), li = new Float32Array(N), rr = new Float32Array(N), ri = new Float32Array(N);
   const gain = new Float32Array(half + 1);
   for (let k = 0; k <= half; k++) {
@@ -28,10 +28,8 @@ self.onmessage = (e) => {
     // inverse FFT via conjugate trick
     for (let i = 0; i < N; i++) li[i] = -li[i];
     fftInPlace(lr, li);
-    for (let i = 0; i < N; i++) { const j = o + i; if (j < 0 || j >= n) continue; const v = lr[i] / N * win[i]; vL[j] += v; vR[j] += v; norm[j] += win[i] * win[i]; }
+    for (let i = 0; i < N; i++) { const j = o + i; if (j < 0 || j >= n) continue; out[j] += lr[i] / N * win[i] * 0.5; } // ventana Hann con salto N/4: suma 2
     if (fr % 400 === 0) self.postMessage({ type: 'progress', p: fr / frames });
   }
-  const outL = new Float32Array(n), outR = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const d = norm[i] > 1e-6 ? norm[i] : 1; outL[i] = vL[i] / d; outR[i] = vR[i] / d; }
-  self.postMessage({ type: 'done', vocals: [outL, outR] }, [outL.buffer, outR.buffer]);
+  self.postMessage({ type: 'done', vocals: out }, [out.buffer]);
 };

@@ -383,9 +383,9 @@ async function runLight(songId) {
     const w = new Worker(new URL('./light-worker.js', import.meta.url), { type: 'module' });
     SEP.workers.push(w);
     const voc = await new Promise((res, rej) => {
-      w.onmessage = (e) => { if (e.data.type === 'progress') setSep('Sacando la voz (versión rápida)…', 0.05 + 0.9 * e.data.p); else res(e.data.vocals); };
+      w.onmessage = (e) => { if (e.data.type === 'progress') setSep('Sacando la voz (versión rápida)…', 0.05 + 0.9 * e.data.p); else res([e.data.vocals, e.data.vocals]); };
       w.onerror = (e) => rej(new Error(e.message || 'worker'));
-      w.postMessage({ L: S.mix[0].slice(), R: S.mix[1].slice(), sr: SR });
+      w.postMessage({ L: S.mix[0], R: S.mix[1], sr: SR });
     });
     w.terminate(); SEP.workers = [];
     if (S.song?.id !== songId) return;
@@ -601,7 +601,9 @@ async function stopRecording() {
   // normalize gently
   let pk = 0; for (const v of pcm) pk = Math.max(pk, Math.abs(v)); if (pk > 0.02 && pk < 0.7) { const g = 0.7 / pk; for (let i = 0; i < len; i++) pcm[i] *= g; }
   const take = { songId: S.song.id, at: Date.now(), sr, pcm, startPos: R.startPos, semis: S.semis, speed: S.speed, score: Sc.n > 20 ? Math.round(100 * Sc.hit / Sc.n) : null };
-  const id = await idbPut('takes', { ...take, pcm: new Blob([pcm]) });
+  // se guarda comprimida en MP3 (un tema de 5 minutos ocupa unos 5 MB en vez de 60)
+  const mp3 = await encodeMp3([pcm], sr, null, 128).catch(() => null);
+  const id = await idbPut('takes', mp3 ? { ...take, pcm: undefined, mp3 } : { ...take, pcm: new Blob([pcm]) });
   take.id = id ?? ('m' + Date.now());
   memTakes.push(take);
   if (!monitor) micOff();
@@ -616,7 +618,16 @@ async function takesFor(songId) {
   const ids = new Set(all.map((t) => t.id));
   return [...all.filter((t) => t.songId === songId), ...memTakes.filter((t) => t.songId === songId && !ids.has(t.id))].sort((a, b) => a.at - b.at);
 }
-async function takePcm(t) { return t.pcm instanceof Float32Array ? t.pcm : new Float32Array(await t.pcm.arrayBuffer()); }
+async function takePcm(t) {
+  if (t.pcm instanceof Float32Array) return t.pcm;
+  if (t.mp3) {
+    const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, t.sr);
+    const ab = await t.mp3.arrayBuffer();
+    const buf = await new Promise((res, rej) => { const p = off.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
+    return buf.getChannelData(0);
+  }
+  return new Float32Array(await t.pcm.arrayBuffer());
+}
 async function renderTakes() {
   const ul = $('takes'); ul.textContent = '';
   if (!S.song) return;
@@ -673,7 +684,7 @@ async function shareTakeToGroup(t, b) {
   b.disabled = true; b.textContent = 'Subiendo…';
   try {
     const pcm = await takePcm(t);
-    const blob = await encodeMp3([pcm], t.sr, null, 96);
+    const blob = await encodeMp3([pcm], t.sr, null, 64);
     await window.EnsayoGroup.shareTake(blob, pcm.length / t.sr);
     b.textContent = 'Compartida'; toast('Tu toma ya está en el grupo. Solo se sube tu voz, sin la pista.');
   } catch (e) { b.disabled = false; b.textContent = 'Al grupo'; toast('No pude subir la toma: ' + (e.message || e)); }
