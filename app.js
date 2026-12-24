@@ -14,15 +14,16 @@ let toastT = 0;
 function toast(msg, ms = 4200) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms); }
 
 // ---------- tabs ----------
-const tabs = [['tab-song', 'v-song'], ['tab-warm', 'v-warm'], ['tab-lib', 'v-lib'], ['tab-help', 'v-help']];
+const tabs = [['tab-song', 'v-song'], ['tab-warm', 'v-warm'], ['tab-group', 'v-group'], ['tab-lib', 'v-lib'], ['tab-help', 'v-help']];
 function showTab(id) {
   for (const [t, v] of tabs) { const on = t === id; const tb = $(t); if (!tb) continue; tb.setAttribute('aria-selected', on); $(v).hidden = !on; }
   if (id === 'tab-lib') renderLibrary();
-  if (id === 'tab-warm') requestAnimationFrame(drawKbd);
-  try { location.hash = id === 'tab-song' ? '' : '#' + id.slice(4); } catch {}
+  if (id === 'tab-warm') { requestAnimationFrame(drawKbd); renderVideos(); }
+  if (id === 'tab-group') window.EnsayoGroup?.refresh?.();
+  try { if (!/unirme=/.test(location.hash)) history.replaceState(null, '', id === 'tab-song' ? location.pathname : '#' + id.slice(4)); } catch {}
 }
 for (const [t] of tabs) $(t)?.addEventListener('click', () => showTab(t));
-const startTab = { '#warm': 'tab-warm', '#lib': 'tab-lib', '#help': 'tab-help' }[location.hash];
+const startTab = { '#warm': 'tab-warm', '#lib': 'tab-lib', '#help': 'tab-help', '#group': 'tab-group' }[location.hash];
 if (startTab) showTab(startTab);
 
 // ---------- IndexedDB (optional) ----------
@@ -77,12 +78,12 @@ async function saveFile(filename, blob) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
 }
 let mp3W = null, mp3Id = 0; const mp3Jobs = new Map();
-function encodeMp3(channels, sr, onP) {
+function encodeMp3(channels, sr, onP, kbps = 192) {
   if (!mp3W) {
     mp3W = new Worker(new URL('./mp3-worker.js', import.meta.url));
     mp3W.onmessage = (e) => { const j = mp3Jobs.get(e.data.id); if (!j) return; if (e.data.type === 'progress') j.onP?.(e.data.p); else { mp3Jobs.delete(e.data.id); e.data.type === 'done' ? j.res(e.data.blob) : j.rej(new Error(e.data.message)); } };
   }
-  return new Promise((res, rej) => { const id = ++mp3Id; mp3Jobs.set(id, { res, rej, onP }); mp3W.postMessage({ id, channels: channels.map((c) => c.slice()), sr, kbps: 192 }); });
+  return new Promise((res, rej) => { const id = ++mp3Id; mp3Jobs.set(id, { res, rej, onP }); mp3W.postMessage({ id, channels: channels.map((c) => c.slice()), sr, kbps }); });
 }
 
 // ---------- analysis worker ----------
@@ -98,21 +99,23 @@ const S = {
   song: null,          // {id, name, file(Blob), duration}
   mix: null,           // [L,R] Float32 @44.1k
   voc: null,           // [L,R] or null
+  back: null,          // [L,R] coros (si se separaron)
   inst: null,          // [L,R] (mix - voc) or mix
   key: null,           // {pc, mode}
   guide: null,         // {hop, midi}
   semis: 0, speed: 1, formants: true,
-  bufInst: null, bufVoc: null, ratio: 1, // current rendered AudioBuffers + time ratio (1/speed)
+  bufInst: null, bufVoc: null, bufBack: null, ratio: 1, // current rendered AudioBuffers + time ratio (1/speed)
   peaks: null,
 };
 
 // ---------- player ----------
-const P = { playing: false, srcs: [], gInst: null, gVoc: null, startCtx: 0, startBuf: 0, loop: false, A: 0, B: 0, pos: 0, onEnd: null };
+const P = { playing: false, srcs: [], gInst: null, gVoc: null, gBack: null, startCtx: 0, startBuf: 0, loop: false, A: 0, B: 0, pos: 0, onEnd: null };
 function gains() {
   audio();
-  if (!P.gInst) { P.gInst = ctx.createGain(); P.gVoc = ctx.createGain(); P.gInst.connect(master); P.gVoc.connect(master); }
+  if (!P.gInst) { P.gInst = ctx.createGain(); P.gVoc = ctx.createGain(); P.gBack = ctx.createGain(); P.gInst.connect(master); P.gVoc.connect(master); P.gBack.connect(master); }
   P.gInst.gain.value = $('gInst').value / 100;
   P.gVoc.gain.value = S.bufVoc ? $('gVoc').value / 100 : 0;
+  P.gBack.gain.value = S.bufBack ? $('gBack').value / 100 : 0;
 }
 function songPos() {
   if (!P.playing) return P.pos;
@@ -126,7 +129,7 @@ function play(at = songPos(), when = 0) {
   if (P.loop && (at < P.A || at >= P.B)) at = P.A;
   if (at >= S.song.duration - 0.05) at = 0;
   const t = when || ctx.currentTime + 0.03, off = at * S.ratio;
-  for (const [buf, g] of [[S.bufInst, P.gInst], [S.bufVoc, P.gVoc]]) {
+  for (const [buf, g] of [[S.bufInst, P.gInst], [S.bufVoc, P.gVoc], [S.bufBack, P.gBack]]) {
     if (!buf) continue;
     const s = ctx.createBufferSource(); s.buffer = buf; s.connect(g);
     if (P.loop) { s.loop = true; s.loopStart = P.A * S.ratio; s.loopEnd = P.B * S.ratio; }
@@ -145,7 +148,7 @@ function syncPlayBtn() { const b = $('play'); b.textContent = P.playing ? '❚�
 $('play').onclick = () => { audio(); if (P.playing) { if (R.on) stopRecording(); else pause(); } else play(); };
 $('back').onclick = () => seek(songPos() - 5);
 $('fwd').onclick = () => seek(songPos() + 5);
-for (const [id, out] of [['gInst', 'oInst'], ['gVoc', 'oVoc']]) $(id).oninput = () => { $(out).textContent = $(id).value; if (P.gInst) gains(); };
+for (const [id, out] of [['gInst', 'oInst'], ['gVoc', 'oVoc'], ['gBack', 'oBack']]) $(id).oninput = () => { $(out).textContent = $(id).value; if (P.gInst) gains(); };
 $('loopBtn').onclick = () => setLoop(!P.loop);
 function setLoop(on, a, b) {
   if (a !== undefined) { P.A = a; P.B = b; }
@@ -187,8 +190,8 @@ async function loadFile(file, record) {
   catch { toast('No pude leer ese archivo. Probá con un MP3 o un WAV.'); drop.hidden = false; $('player').hidden = true; return; }
   const id = record?.id || await fileId(file);
   S.song = { id, name: $('songName').textContent, file, duration: S.mix[0].length / SR };
-  S.voc = null; S.inst = S.mix; S.guide = null; S.quality = null; S.key = null; S.bufInst = S.bufVoc = null;
-  S.semis = 0; S.speed = 1; $('stOut').textContent = '0'; $('speed').value = 100; $('oSpeed').textContent = '100%';
+  S.voc = null; S.back = null; S.inst = S.mix; S.guide = null; S.quality = null; S.key = null; S.bufInst = S.bufVoc = null;
+  S.semis = 0; S.speed = 1; S.bufBack = null; $('stOut').textContent = '0'; $('speed').value = 100; $('oSpeed').textContent = '100%';
   P.pos = 0; P.loop = false; P.A = P.B = 0; setLoop(false); trail.length = 0;
   computePeaks();
   const rec = record || await idbGet('songs', id);
@@ -196,7 +199,9 @@ async function loadFile(file, record) {
     const vL = fromI16(new Int16Array(await rec.vocL.arrayBuffer())), vR = fromI16(new Int16Array(await rec.vocR.arrayBuffer()));
     let inst = null;
     if (rec.instL) inst = [fromI16(new Int16Array(await rec.instL.arrayBuffer())), fromI16(new Int16Array(await rec.instR.arrayBuffer()))];
-    if (vL.length === S.mix[0].length) { S.quality = rec.quality || 'alta'; setVocals([vL, vR], false, inst); }
+    let back = null;
+    if (rec.backL) back = [fromI16(new Int16Array(await rec.backL.arrayBuffer())), fromI16(new Int16Array(await rec.backR.arrayBuffer()))];
+    if (vL.length === S.mix[0].length) { S.quality = rec.quality || 'alta'; setVocals([vL, vR], false, inst, back); }
     if (rec.guideMidi) S.guide = { hop: rec.guideHop, midi: new Float32Array(await rec.guideMidi.arrayBuffer()) };
     if (rec.key) S.key = rec.key;
   } else if (!rec) {
@@ -207,14 +212,17 @@ async function loadFile(file, record) {
   renderTakes();
   if (!S.key) analyze('key', monoOf(S.inst), SR).then((r) => { S.key = r.key; updateKeyUI(); saveMeta({ key: S.key }); }).catch(() => {});
   updateKeyUI();
+  if (pendingTone != null) { const t = pendingTone; pendingTone = null; if (t) setSemis(t); }
 }
 async function saveMeta(patch) {
   const rec = await idbGet('songs', S.song.id); if (!rec) return;
   Object.assign(rec, patch); await idbPut('songs', rec);
 }
 function fitLen(ch, n) { return ch.map((a) => { if (a.length === n) return a; const o = new Float32Array(n); o.set(a.subarray(0, Math.min(n, a.length))); return o; }); }
-function setVocals(v, fresh, inst) {
+function setVocals(v, fresh, inst, back) {
   const n = S.mix[0].length;
+  S.back = back ? fitLen(back, n) : null;
+  if (back && v) v = [0, 1].map((c) => { const o = new Float32Array(n); const a = fitLen(v, n)[c], b = S.back[c]; for (let i = 0; i < n; i++) o[i] = a[i] - b[i]; return o; });
   S.voc = fitLen(v, n);
   if (inst) S.inst = fitLen(inst, n);
   else { S.inst = [new Float32Array(n), new Float32Array(n)]; for (let c = 0; c < 2; c++) { const m = S.mix[c], vv = S.voc[c], o = S.inst[c]; for (let i = 0; i < n; i++) o[i] = m[i] - vv[i]; } }
@@ -224,22 +232,25 @@ function setVocals(v, fresh, inst) {
     analyze('key', monoOf(S.inst), SR).then((r) => { S.key = r.key; updateKeyUI(); saveMeta({ key: r.key }); }).catch(() => {});
     const meta = { vocL: new Blob([toI16(v[0])]), vocR: new Blob([toI16(v[1])]), quality: S.quality, instL: null, instR: null };
     if (inst) { meta.instL = new Blob([toI16(S.inst[0])]); meta.instR = new Blob([toI16(S.inst[1])]); }
+    meta.backL = S.back ? new Blob([toI16(S.back[0])]) : null; meta.backR = S.back ? new Blob([toI16(S.back[1])]) : null;
     saveMeta(meta);
   }
 }
 function toBuffer(ch) { const b = ctx.createBuffer(2, ch[0].length, SR); b.copyToChannel(ch[0], 0); b.copyToChannel(ch[1], 1); return b; }
 function applyRaw() {
-  if (S.semis === 0 && S.speed === 1) { swapBuffers(S.inst, S.voc, 1); } else scheduleRender(0);
+  if (S.semis === 0 && S.speed === 1) { swapBuffers(S.inst, S.voc, 1, S.back); } else scheduleRender(0);
 }
-function swapBuffers(inst, voc, ratio) {
+function swapBuffers(inst, voc, ratio, back) {
   const t = songPos(), was = P.playing;
-  S.bufInst = toBuffer(inst); S.bufVoc = voc ? toBuffer(voc) : null; S.ratio = ratio;
+  S.bufInst = toBuffer(inst); S.bufVoc = voc ? toBuffer(voc) : null; S.bufBack = back ? toBuffer(back) : null; S.ratio = ratio;
   if (was) play(t); else P.pos = t;
   gains();
 }
+function canImproveEarly() { return S.quality === 'rapida'; }
 function updateSepUI() {
   const has = !!S.voc;
-  $('vocFader').hidden = !has; $('vocHelp').hidden = !has;
+  $('vocFader').hidden = !has; $('vocHelp').hidden = !has; $('backFader').hidden = !S.back;
+  $('corosOpt').hidden = has && !canImproveEarly();
   $('sepTag').textContent = has ? (S.quality === 'rapida' ? 'Voz separada (versión rápida)' : 'Voz separada') : 'Con voz original';
   const canImprove = has && S.quality === 'rapida';
   $('sepIdle').hidden = (has && !canImprove) || SEP.running; $('sepRun').hidden = !SEP.running;
@@ -339,7 +350,8 @@ async function runServer(songId) {
   const app = await Promise.race([Client.connect(SERVER_SPACE), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
-  const job = app.submit('/separar', [handle_file(S.song.file)]);
+  const coros = $('coros').checked;
+  const job = app.submit('/separar', [handle_file(S.song.file), coros]);
   SEP.job = job;
   let data = null; const t0 = performance.now();
   const tick = setInterval(() => { const s = (performance.now() - t0) / 1000; if (!data) setSep(`Sacando la voz en el servidor… ${Math.round(s)} s`, Math.min(0.85, 0.1 + s / 120)); }, 1000);
@@ -355,10 +367,11 @@ async function runServer(songId) {
   if (!data || !data[0] || !data[1]) throw new Error('respuesta vacía');
   setSep('Bajando la voz y la pista…', 0.9);
   const get = async (fd) => decode(await (await fetch(fd.url)).blob());
-  const [voc, inst] = await Promise.all([get(data[0]), get(data[1])]);
+  const [voc, inst, lead, back] = await Promise.all([get(data[0]), get(data[1]), data[2] ? get(data[2]) : null, data[3] ? get(data[3]) : null]);
   if (S.song?.id !== songId) return;
   S.quality = 'alta';
-  setVocals(voc, true, inst);
+  setVocals(lead && back ? lead : voc, true, inst, lead && back ? back : null);
+  if (back) { $('gBack').value = 100; $('oBack').textContent = '100'; }
   $('gVoc').value = 0; $('oVoc').textContent = '0';
   updateSepUI(); applyRaw();
   toast('Listo: la voz quedó separada. Subí "Voz guía" si querés escucharla bajito.');
@@ -459,11 +472,11 @@ function scheduleRender(delay = 450) { clearTimeout(RB.timer); RB.timer = setTim
 async function render() {
   if (!S.mix) return;
   const st = S.semis, sp = S.speed, fm = S.formants;
-  if (st === 0 && sp === 1) { cancelRender(); swapBuffers(S.inst, S.voc, 1); return; }
+  if (st === 0 && sp === 1) { cancelRender(); swapBuffers(S.inst, S.voc, 1, S.back); return; }
   cancelRender(); const tok = ++RB.token;
   $('rbRun').hidden = false; $('rbBar').style.width = '0%';
   $('rbStatus').textContent = `Cambiando ${st ? 'el tono' : ''}${st && sp !== 1 ? ' y ' : ''}${sp !== 1 ? 'la velocidad' : ''}… (mientras tanto suena como antes)`;
-  const jobs = [S.inst, S.voc].filter(Boolean), prog = jobs.map(() => 0);
+  const jobs = [S.inst, S.voc, S.back].filter(Boolean), prog = jobs.map(() => 0);
   try {
     const outs = await Promise.all(jobs.map((ch, i) => new Promise((res, rej) => {
       const w = rbWorker(i);
@@ -476,11 +489,11 @@ async function render() {
       w.postMessage({ id: tok, channels: ch.map((c) => c.slice()), sr: SR, semitones: st, timeRatio: 1 / sp, formants: fm });
     })));
     if (tok !== RB.token) return;
-    swapBuffers(outs[0], outs[1] || null, 1 / sp);
+    swapBuffers(outs[0], outs[1] || null, 1 / sp, outs[2] || null);
     $('rbRun').hidden = true;
   } catch (e) { if (tok === RB.token) { $('rbRun').hidden = true; toast('No pude cambiar el tono: ' + e.message); } }
 }
-function setSemis(v) { S.semis = Math.max(-12, Math.min(12, v)); $('stOut').textContent = (S.semis > 0 ? '+' : '') + S.semis; updateKeyUI(); scheduleRender(); }
+function setSemis(v) { S.semis = Math.max(-12, Math.min(12, v)); $('stOut').textContent = (S.semis > 0 ? '+' : '') + S.semis; updateKeyUI(); scheduleRender(); if (window.EnsayoGroup?.linked()) window.EnsayoGroup.saveTone(S.semis).catch?.(() => {}); }
 $('stUp').onclick = () => setSemis(S.semis + 1);
 $('stDown').onclick = () => setSemis(S.semis - 1);
 $('speed').oninput = () => { $('oSpeed').textContent = $('speed').value + '%'; };
@@ -619,7 +632,9 @@ async function renderTakes() {
     const pb = btn('Escuchar', () => playTake(t, pb));
     const db = btn('MP3', () => downloadTake(t, db));
     const xb = btn('Borrar', async () => { if (typeof t.id === 'number') await idbDel('takes', t.id); const k = memTakes.indexOf(t); if (k >= 0) memTakes.splice(k, 1); renderTakes(); });
-    li.append(nm, pb, db, xb); ul.appendChild(li);
+    li.append(nm, pb, db);
+    if (window.EnsayoGroup?.linked()) { const gb = btn('Al grupo', () => shareTakeToGroup(t, gb)); gb.classList.add('primary'); li.append(gb); }
+    li.append(xb); ul.appendChild(li);
   });
 }
 function btn(label, fn) { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = label; b.onclick = fn; return b; }
@@ -654,6 +669,67 @@ async function downloadTake(t, b) {
   } catch { toast('No pude preparar el MP3.'); }
   b.disabled = false;
 }
+async function shareTakeToGroup(t, b) {
+  b.disabled = true; b.textContent = 'Subiendo…';
+  try {
+    const pcm = await takePcm(t);
+    const blob = await encodeMp3([pcm], t.sr, null, 96);
+    await window.EnsayoGroup.shareTake(blob, pcm.length / t.sr);
+    b.textContent = 'Compartida'; toast('Tu toma ya está en el grupo. Solo se sube tu voz, sin la pista.');
+  } catch (e) { b.disabled = false; b.textContent = 'Al grupo'; toast('No pude subir la toma: ' + (e.message || e)); }
+}
+let pendingTone = null;
+window.EnsayoApp = {
+  link(gs, tone) {
+    showTab('tab-song');
+    $('linkBar').hidden = false;
+    $('linkText').textContent = `Practicando "${gs.title}" del grupo. ${S.song ? 'Si esta no es la canción, tocá "Otra canción".' : 'Subí tu archivo de esta canción.'}`;
+    if (S.song) { if (tone != null && tone !== S.semis) setSemis(tone); renderTakes(); }
+    else { pendingTone = tone ?? null; }
+  },
+};
+$('linkClose').onclick = () => { window.EnsayoGroup?.unlink(); $('linkBar').hidden = true; renderTakes(); };
+
+// ---------- vocal routine videos ----------
+const DEFAULT_VIDS = [
+  { youtube_id: 'jMXxnOiIcyA', title: 'Resonancia frontal, 10 minutos (Pili Noseda)', kind: 'especifica' },
+  { youtube_id: 'TW9CB5jZwws', title: 'Voz de cabeza, 15 minutos (Pili Noseda)', kind: 'especifica' },
+];
+const KINDS = { all: 'Todas', preshow: 'Antes de cantar', especifica: 'Específicas', general: 'Generales' };
+let vidKind = 'all';
+const localVids = () => { try { return JSON.parse(localStorage.getItem('ensayo.videos') || '[]'); } catch { return []; } };
+const saveLocalVids = (v) => { try { localStorage.setItem('ensayo.videos', JSON.stringify(v)); } catch {} };
+function ytId(u) { const m = String(u).match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/); return m ? m[1] : (/^[A-Za-z0-9_-]{11}$/.test(u.trim()) ? u.trim() : null); }
+async function renderVideos() {
+  const f = $('vidFilter'); f.textContent = '';
+  for (const [k, label] of Object.entries(KINDS)) { const b = btn(label, () => { vidKind = k; renderVideos(); }); b.setAttribute('aria-pressed', vidKind === k); if (vidKind === k) b.classList.add('primary'); f.appendChild(b); }
+  const group = (await window.EnsayoGroup?.groupVideos?.()) || [];
+  const all = [...DEFAULT_VIDS.map((v) => ({ ...v, src: 'def' })), ...group.map((v) => ({ ...v, src: 'group' })), ...localVids().map((v, i) => ({ ...v, src: 'local', i }))];
+  const box = $('vids'); box.textContent = '';
+  for (const v of all.filter((x) => vidKind === 'all' || x.kind === vidKind)) {
+    const card = document.createElement('div'); card.className = 'vid';
+    const fr = document.createElement('div'); fr.className = 'frame';
+    const play = document.createElement('button'); play.textContent = '▶ Ver acá';
+    play.onclick = () => { const ifr = document.createElement('iframe'); ifr.src = `https://www.youtube-nocookie.com/embed/${v.youtube_id}?autoplay=1&rel=0`; ifr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; ifr.allowFullscreen = true; ifr.title = v.title; fr.replaceChildren(ifr); };
+    fr.appendChild(play);
+    const info = document.createElement('div'); info.className = 'info';
+    const b = document.createElement('b'); b.textContent = v.title;
+    const a = document.createElement('a'); a.className = 'btn small'; a.href = `https://www.youtube.com/watch?v=${v.youtube_id}`; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Abrir en YouTube';
+    info.append(b, a);
+    if (v.src === 'local') info.append(btn('Quitar', () => { const l = localVids(); l.splice(v.i, 1); saveLocalVids(l); renderVideos(); }));
+    if (v.src === 'group') info.append(btn('Quitar', async () => { await window.EnsayoGroup.delGroupVideo(v.id); renderVideos(); }));
+    card.append(fr, info); box.appendChild(card);
+  }
+}
+$('vidForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const id = ytId($('vfUrl').value); if (!id) return toast('No reconozco ese link de YouTube.');
+  const v = { youtube_id: id, title: $('vfTitle').value.trim() || 'Rutina de vocalización', kind: $('vfKind').value };
+  try { if (window.EnsayoGroup?.inGroup()) await window.EnsayoGroup.addGroupVideo(v); else { const l = localVids(); l.push(v); saveLocalVids(l); } }
+  catch { const l = localVids(); l.push(v); saveLocalVids(l); }
+  $('vfUrl').value = ''; $('vfTitle').value = ''; renderVideos(); toast('Video agregado.');
+};
+
 $('lat').oninput = () => { $('oLat').textContent = $('lat').value + ' ms'; };
 
 // ---------- drawing: pitch lane ----------

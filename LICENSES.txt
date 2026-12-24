@@ -23,3 +23,5 @@ Componentes de terceros incluidos:
 
 6. Servidor (carpeta servidor-hf, se sube a Hugging Face): audio-separator (MIT) con el modelo Mel-Band RoFormer
    de Kimberley Jensen (MIT).
+
+7. supabase-js (MIT), para la lista compartida del grupo (lib/supabase.js).

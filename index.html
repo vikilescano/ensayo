@@ -117,6 +117,25 @@ footer a{color:inherit}
 .modal[hidden]{display:none}
 .mbox{background:var(--bg);color:var(--ink);border-radius:18px;padding:22px;max-width:480px;display:grid;gap:14px;font-size:18px}
 .mbox .btn{flex:1 1 180px}
+.linkbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border-left:4px solid var(--red);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-weight:600}
+.linkbar span{flex:1 1 220px}
+.gin{width:100%;min-height:50px;font-size:17px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+textarea.gin{min-height:90px}
+.gsongs{display:grid;gap:12px}
+.gsong{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:8px}
+.gsong .meta{margin:0;font-size:15px}
+.gtakes{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.gtake{background:var(--bg);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.gcomments p{margin:.2em 0;font-size:15px}
+.routines{margin-top:28px;display:grid;gap:12px}
+.vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.vid{background:var(--panel);border-radius:14px;overflow:hidden;display:grid}
+.vid .frame{aspect-ratio:16/9;background:#000;display:grid;place-items:center}
+.vid .frame iframe{width:100%;height:100%;border:0}
+.vid .frame button{color:#fff;background:var(--red);border:0;border-radius:99px;min-height:56px;padding:0 22px;font:700 17px Archivo;cursor:pointer}
+.vid .info{padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.vid .info b{flex:1 1 160px}
+select{min-height:50px;font-size:17px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
 details summary{cursor:pointer;font-weight:600;min-height:32px}
 </style>
 </head>
@@ -130,6 +149,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
     <nav role="tablist">
       <button role="tab" id="tab-song" aria-selected="true" aria-controls="v-song">Canción</button>
       <button role="tab" id="tab-warm" aria-selected="false" aria-controls="v-warm">Calentamiento</button>
+      <button role="tab" id="tab-group" aria-selected="false" aria-controls="v-group">Mi grupo</button>
       <button role="tab" id="tab-lib" aria-selected="false" aria-controls="v-lib">Mis canciones</button>
       <button role="tab" id="tab-help" aria-selected="false" aria-controls="v-help">Ayuda</button>
     </nav>
@@ -146,6 +166,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
       <input id="file" class="sr" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac">
     </label>
 
+    <div id="linkBar" class="linkbar" hidden><span id="linkText"></span><button class="btn small" id="linkClose">Dejar de vincular</button></div>
     <div id="player" hidden>
       <div class="songhead">
         <h2 id="songName">Canción</h2>
@@ -187,6 +208,8 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
           </div>
           <div class="fader"><label for="gInst">Pista</label><input type="range" id="gInst" min="0" max="120" value="100"><output id="oInst">100</output></div>
           <div class="fader" id="vocFader" hidden><label for="gVoc">Voz guía</label><input type="range" id="gVoc" min="0" max="120" value="0"><output id="oVoc">0</output></div>
+          <div class="fader" id="backFader" hidden><label for="gBack">Coros</label><input type="range" id="gBack" min="0" max="120" value="100"><output id="oBack">100</output></div>
+          <label class="switch" id="corosOpt"><input type="checkbox" id="coros"> Separar también voz principal y coros (usa más del cupo diario)</label>
           <p class="note" id="vocHelp" hidden>Voz guía en 0 es karaoke puro. Subila un poco para aprender la melodía.</p>
           <p class="note" id="devNote"></p>
         </div>
@@ -249,8 +272,69 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
         <div class="row"><button class="btn primary" id="wStart">Empezar</button><span class="note" id="wStatus"></span></div>
       </div>
     </div>
+    <section class="routines">
+      <div class="row"><h2>Rutinas de vocalización en video</h2><span class="spacer"></span><a class="btn small" href="https://www.youtube.com/@pilinoseda" target="_blank" rel="noopener">Canal de Pili Noseda</a></div>
+      <p class="note">Videos de YouTube para vocalizar con una profe. Si sos parte de un grupo, los que agregues los ven todas.</p>
+      <div class="row" id="vidFilter"></div>
+      <div class="vids" id="vids"></div>
+      <form class="card" id="vidForm">
+        <h3>Agregar un video</h3>
+        <input id="vfUrl" class="gin" inputmode="url" placeholder="Pegá el link de YouTube" aria-label="Link de YouTube">
+        <input id="vfTitle" class="gin" maxlength="120" placeholder="Nombre (por ejemplo: Antes de un show, 10 minutos)" aria-label="Nombre del video">
+        <select id="vfKind" aria-label="Tipo de rutina"><option value="preshow">Antes de cantar o de un show</option><option value="especifica">Específica</option><option value="general" selected>General</option></select>
+        <button class="btn primary">Agregar</button>
+      </form>
+    </section>
+
   </section>
 
+
+  <!-- GROUP -->
+  <section id="v-group" class="view" role="tabpanel" hidden>
+    <div id="gOff" class="card">
+      <h2>Mi grupo</h2>
+      <p>La lista compartida del grupo todavía no está activada en esta versión de Ensayo.</p>
+    </div>
+    <div id="gJoin" hidden>
+      <h2>Mi grupo</h2>
+      <p class="lead">Compartí con tu grupo la lista de temas, quién canta qué, el orden del ensayo y tus tomas de práctica. Las canciones no se suben: cada una usa su propio archivo.</p>
+      <div class="grid">
+        <div class="card">
+          <label for="gMe">Tu nombre</label>
+          <input id="gMe" class="gin" maxlength="60" autocomplete="name" placeholder="Como te conoce el grupo">
+        </div>
+        <div class="card">
+          <h3>Unirme a un grupo</h3>
+          <input id="gJoinCode" class="gin" maxlength="10" placeholder="Código, por ejemplo 7FA3C2" aria-label="Código del grupo" autocapitalize="characters">
+          <button class="btn primary" id="gJoinBtn">Unirme</button>
+        </div>
+        <div class="card">
+          <h3>Crear un grupo nuevo</h3>
+          <input id="gNewName" class="gin" maxlength="80" placeholder="Nombre del grupo" aria-label="Nombre del grupo">
+          <button class="btn" id="gCreate">Crear grupo</button>
+        </div>
+      </div>
+    </div>
+    <div id="gHome" hidden>
+      <div class="row" style="margin-bottom:10px"><h2 id="gName">Grupo</h2><span class="tag">Código <b id="gCode"></b></span><span class="spacer"></span><button class="btn primary" id="gInvite">Invitar al grupo</button><button class="btn small" id="gLeave">Salir</button></div>
+      <div class="grid">
+        <div class="card">
+          <h3>Próximo ensayo</h3>
+          <ol class="takes" id="gRehearsal"></ol>
+        </div>
+      </div>
+      <div class="row" style="margin:18px 0 8px"><h3>Temas</h3><span class="spacer"></span><button class="btn" id="gAdd">Agregar tema</button></div>
+      <form id="gForm" class="card" hidden>
+        <label for="gfTitle">Tema</label><input id="gfTitle" class="gin" maxlength="120" required>
+        <label for="gfLink">Link para escucharlo (Spotify o YouTube)</label><input id="gfLink" class="gin" inputmode="url" placeholder="https://">
+        <label for="gfLead">Voz principal</label><input id="gfLead" class="gin" maxlength="120" placeholder="Quién canta la principal">
+        <label for="gfBack">Coros</label><input id="gfBack" class="gin" maxlength="160" placeholder="Quiénes hacen los coros">
+        <label for="gfNotes">Notas</label><textarea id="gfNotes" class="gin" maxlength="2000" rows="3" placeholder="Tonalidad, entradas, partes a repasar…"></textarea>
+        <div class="row"><button class="btn primary">Guardar</button><button type="button" class="btn" id="gfCancel">Cancelar</button><span class="spacer"></span><button type="button" class="btn small" id="gfDel" hidden>Borrar tema</button></div>
+      </form>
+      <div id="gSongs" class="gsongs"></div>
+    </div>
+  </section>
   <!-- LIBRARY -->
   <section id="v-lib" class="view" role="tabpanel" hidden>
     <div class="row" style="margin-bottom:12px"><h2>Mis canciones</h2><span class="spacer"></span><span class="note" id="storage"></span></div>
@@ -303,6 +387,17 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
         <p>La línea gris es la melodía. Si activás <b>Ver mi afinación</b>, tu voz aparece en verde cuando estás afinada y en rojo cuando no.</p>
       </article>
     </div>
+    <div class="helpgrid">
+      <article>
+        <h3>Sumarte al grupo</h3>
+        <ol>
+          <li>Abrí el link de invitación que te mandaron por WhatsApp.</li>
+          <li>Escribí tu nombre y tocá <b>Unirme</b>. El código ya aparece escrito.</li>
+          <li>Para practicar un tema, tocá <b>Practicar</b> y subí tu archivo de esa canción.</li>
+          <li>Después de grabarte, tocá <b>Al grupo</b> en tu toma para que las demás la escuchen y comenten.</li>
+        </ol>
+      </article>
+    </div>
     <p class="note">La primera vez el navegador te va a pedir permiso para usar el micrófono: tocá <b>Permitir</b>. Si en el iPhone no se escucha nada, revisá que el botón de silencio del costado no esté activado y subí el volumen.</p>
   </section>
 </main>
@@ -321,5 +416,6 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="app.js"></script>
+<script type="module" src="group.js"></script>
 </body>
 </html>
