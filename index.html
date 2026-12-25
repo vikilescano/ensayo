@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Ensayo">
 <meta name="theme-color" content="#e8322b">
 <title>Ensayo</title>
-<meta name="claude:search" content="Ensayo es una app gratuita para practicar canto que corre en el navegador: subís una canción, le saca la voz para dejar la pista de karaoke, cambia el tono y la velocidad con calidad de estudio, y grabás tus tomas viendo tu afinación contra la melodía original. Incluye calentamientos vocales con piano y una biblioteca de canciones guardada en el propio navegador. Se parece a Moises, Smule o un afinador de karaoke.">
+<meta name="claude:search" content="Ensayo es una app gratuita para practicar canto que corre en el navegador: subís una canción, le saca la voz para dejar la pista de karaoke, cambia el tono y la velocidad con calidad de estudio, pegás la letra y grabás tus tomas con una devolución tipo profe. Incluye calentamientos vocales con piano y una biblioteca de canciones guardada en el propio navegador. Se parece a Moises, Smule o un afinador de karaoke.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -75,6 +75,13 @@ nav.bottom button[aria-selected=true]{background:var(--panel2);color:var(--ink)}
 .readout div{font:600 12px Archivo;color:var(--mute)}
 .readout b{display:block;font:700 22px/1 "Archivo Narrow";color:var(--ink)}
 .readout .you b{color:var(--red2)}
+.lyr{height:clamp(170px,30vh,340px);overflow:auto;padding:16px 18px 40px;white-space:pre-wrap;font:600 21px/1.5 Archivo;color:var(--ink);scroll-behavior:smooth}
+.lyr:empty{display:none}
+.lyrempty{height:clamp(170px,30vh,340px);display:grid;place-content:center;gap:8px;text-align:center;padding:16px}
+.ytchip{position:absolute;left:10px;bottom:10px;border:0;border-radius:99px;padding:8px 14px;font:600 14px Archivo;background:var(--ink);color:var(--bg)}
+.ytbox{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
+.ytbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+textarea.lyrtext{width:100%;min-height:38vh;font:500 17px/1.45 Archivo;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);box-sizing:border-box}
 .score{position:absolute;right:12px;top:8px;text-align:right;font:600 12px Archivo;color:var(--mute);pointer-events:none}
 .score b{display:block;font:800 26px/1 "Archivo Narrow";color:var(--ink)}
 .mixer{display:grid;gap:4px}
@@ -197,8 +204,11 @@ footer a{color:inherit}
         <div class="tags"><span class="tag" id="keyTag">Tonalidad: analizando…</span><span class="tag" id="sepTag">Con voz original</span></div>
       </div>
       <div class="stage">
-        <canvas id="lane" aria-label="Melodía de la voz y tu afinación"></canvas>
-        <div class="readout"><div>Melodía<b id="tgtNote">—</b></div><div class="you">Vos<b id="youNote">—</b></div></div>
+        <canvas id="lane" hidden aria-hidden="true"></canvas>
+        <div class="readout" hidden><div>Melodía<b id="tgtNote">—</b></div><div class="you">Vos<b id="youNote">—</b></div></div>
+        <div class="lyr" id="lyr" tabindex="0" aria-label="Letra de la canción"></div>
+        <div class="lyrempty" id="lyrEmpty"><button class="btn" id="lyrAdd">＋ Agregar la letra</button><span class="note">Pegás la letra una vez y queda guardada con la canción.</span></div>
+        <button class="ytchip" id="ytChip" hidden>▶ Video de referencia</button>
         <div class="score" id="scoreBox" hidden>Afinación<b id="score">—</b></div>
       </div>
 
@@ -216,7 +226,7 @@ footer a{color:inherit}
         <div class="strip" id="vocFader" hidden><button class="mute" id="mVoc" aria-pressed="true" aria-label="Activar la voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input type="range" id="gVoc" min="0" max="120" value="100" aria-label="Volumen de la voz"><output id="oVoc">100</output></div>
         <div class="strip" id="backFader" hidden><button class="mute" id="mBack" aria-pressed="false" aria-label="Silenciar los coros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg></button><input type="range" id="gBack" min="0" max="120" value="100" aria-label="Volumen de los coros"><output id="oBack">100</output></div>
         <div class="strip"><button class="mute" id="mInst" aria-pressed="false" aria-label="Silenciar la música"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button><input type="range" id="gInst" min="0" max="120" value="100" aria-label="Volumen de la música"><output id="oInst">100</output></div>
-        <p class="note" id="vocHelp" hidden>Tocá el micrófono o la nota musical para silenciar o activar cada parte.</p>
+        <p class="note" id="vocHelp" hidden>Tocá el micrófono para apagar la voz y cantar vos encima (karaoke). Cuando un ícono aparece tachado, esa parte está apagada.</p>
         <span class="note" id="mixHint" hidden></span>
       </section>
 
@@ -232,7 +242,7 @@ footer a{color:inherit}
         <button class="tonebtn" id="toneBtn" aria-label="Tono de la canción"><small>Tono</small><b id="toneShort">—</b></button>
       </div>
       <div class="tools">
-        <button class="btn" id="micBtn" aria-pressed="false">Afinación</button>
+        <button class="btn" id="lyrBtn">Letra</button>
         <button class="btn" id="takesBtn">Mis tomas</button>
         <button class="btn" id="dlTrack">Descargar</button>
       </div>
@@ -250,6 +260,7 @@ footer a{color:inherit}
       <button id="wsVoice" role="tab" aria-selected="false">Mi voz</button>
     </div>
     <div class="pane" id="wpEx">
+      <p class="note" id="wWeek" hidden></p>
       <div class="foryou" id="forYou" hidden></div>
       <div class="card">
         <div class="row"><h2 id="exName">Elegí un ejercicio</h2></div>
@@ -280,7 +291,7 @@ footer a{color:inherit}
       <div class="card voicecard">
         <small>Tu tipo de voz</small>
         <div class="voicetype" id="voiceType">Sin medir</div>
-        <p class="note" id="rangeNote">Medí tu registro: cantás tu nota más grave y la más aguda cómodas. Tarda un minuto.</p>
+        <p class="note" id="rangeNote">Medí tu registro: hacés dos sirenas suaves con "uuu", de tu nota más grave a la más aguda cómodas. Tarda menos de un minuto. Si medís dos o tres veces, la app promedia y el resultado queda más firme.</p>
         <button class="btn primary" id="rangeBtn">Medir mi registro</button>
         <div class="rangetest" id="rangeTest" hidden>
           <p id="rangeStep" class="lead"></p>
@@ -365,7 +376,7 @@ footer a{color:inherit}
         <li>Tocá <b>Grabar</b> para grabarte encima. En <b>Mis tomas</b> está la <b>Devolución</b> con consejos.</li>
       </ol></article>
       <article><h3>Calentar y medir tu voz</h3><ol>
-        <li>En <b>Calentar</b>, pestaña <b>Mi voz</b>, tocá <b>Medir mi registro</b>: cantás tu nota más grave y la más aguda cómodas.</li>
+        <li>En <b>Calentar</b>, pestaña <b>Mi voz</b>, tocá <b>Medir mi registro</b>: hacés dos sirenas suaves de grave a agudo.</li>
         <li>La app te dice a qué tipo de voz te parecés y arma los ejercicios dentro de tu registro.</li>
         <li>En <b>Videos</b> están las rutinas de Pili Noseda.</li>
       </ol></article>
@@ -417,6 +428,28 @@ footer a{color:inherit}
 </div>
 
 <!-- TAKES SHEET -->
+<div class="sheetbg" id="lyrSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lyrTitle">
+    <div class="grab"></div>
+    <h2 id="lyrTitle">Letra y video</h2>
+    <p class="note">Pegá la letra (por ejemplo, de tu cancionero o la que te pasó el coro). Ensayo no trae letras de internet.</p>
+    <textarea class="lyrtext" id="lyrText" placeholder="Pegá acá la letra…"></textarea>
+    <label class="switch"><input type="checkbox" id="lyrAuto" checked> Que la letra avance sola con la canción</label>
+    <label class="note" for="lyrYt">Video de YouTube de referencia (opcional)</label>
+    <input id="lyrYt" class="gin" inputmode="url" placeholder="Pegá el link de YouTube">
+    <p class="note">El video se mira dentro de la app, como en YouTube. Sirve para ver cómo la canta alguien, pero no se le puede sacar la voz ni cambiar el tono.</p>
+    <div class="row"><button class="btn primary" id="lyrSave">Guardar</button><button class="btn" data-close>Cancelar</button></div>
+  </div>
+</div>
+
+<div class="sheetbg" id="ytSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Video de referencia">
+    <div class="grab"></div>
+    <div class="ytbox" id="ytBox"></div>
+    <button class="btn" data-close>Cerrar</button>
+  </div>
+</div>
+
 <div class="sheetbg" id="takesSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="takesTitle">
     <div class="grab"></div>

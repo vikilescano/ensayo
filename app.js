@@ -17,6 +17,7 @@ function toast(msg, ms = 4200) { const t = $('toast'); t.textContent = msg; t.hi
 // ---------- tabs ----------
 const tabs = [['tab-song', 'v-song'], ['tab-warm', 'v-warm'], ['tab-group', 'v-group'], ['tab-help', 'v-help']];
 function showTab(id) {
+  if (id !== 'tab-warm') { try { stopWarm(); } catch {} }
   for (const [t, v] of tabs) { const on = t === id; const tb = $(t); if (!tb) continue; tb.setAttribute('aria-selected', on); $(v).hidden = !on; }
   if (id === 'tab-song' && $('player').hidden) renderLibrary();
   $('backHome').hidden = !(id === 'tab-song' && !$('player').hidden);
@@ -113,7 +114,7 @@ const S = {
 
 // ---------- player ----------
 const P = { playing: false, srcs: [], gInst: null, gVoc: null, gBack: null, startCtx: 0, startBuf: 0, loop: false, A: 0, B: 0, pos: 0, onEnd: null };
-const MUTE = { inst: false, voc: true, back: false };
+const MUTE = { inst: false, voc: false, back: false };
 function syncMute() {
   for (const [k, id, row, name] of [['inst', 'mInst', 'gInst', 'la música'], ['voc', 'mVoc', 'vocFader', 'la voz'], ['back', 'mBack', 'backFader', 'los coros']]) {
     const b = $(id); b.setAttribute('aria-pressed', MUTE[k]);
@@ -222,10 +223,11 @@ async function loadFile(file, record) {
   const id = record?.id || await fileId(file);
   S.song = { id, name: $('songName').textContent, file, duration: S.mix[0].length / SR };
   S.voc = null; S.back = null; S.inst = S.mix; S.guide = null; S.quality = null; S.key = null; S.bufInst = S.bufVoc = null;
-  S.semis = 0; S.speed = 1; S.bufBack = null; $('stOut').textContent = '0'; MUTE.voc = true; MUTE.inst = false; $('coach').hidden = true; $('speed').value = 100; $('oSpeed').textContent = '100%';
+  S.semis = 0; S.speed = 1; S.bufBack = null; $('stOut').textContent = '0'; MUTE.voc = false; MUTE.inst = false; $('coach').hidden = true; $('speed').value = 100; $('oSpeed').textContent = '100%';
   P.pos = 0; P.loop = false; P.A = P.B = 0; setLoop(false); trail.length = 0;
   computePeaks();
   const rec = record || await idbGet('songs', id);
+  S.lyrics = rec?.lyrics || ''; S.yt = rec?.yt || ''; S.lyrAuto = rec?.lyrAuto !== false; renderLyrics();
   if (rec && rec.vocL) {
     const vL = fromI16(new Int16Array(await rec.vocL.arrayBuffer())), vR = fromI16(new Int16Array(await rec.vocR.arrayBuffer()));
     let inst = null;
@@ -422,7 +424,7 @@ async function runServer(songId) {
   S.quality = 'alta';
   setVocals(lead && back ? lead : voc, true, inst, lead && back ? back : null);
   if (back) { $('gBack').value = 100; $('oBack').textContent = '100'; }
-  $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = true; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = false; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
   updateSepUI(); applyRaw();
   toast('Listo: la voz quedó separada. Está silenciada para cantar encima; tocá el parlante de "Voz" para escucharla.', 6500);
 }
@@ -441,7 +443,7 @@ async function runLight(songId) {
     if (S.song?.id !== songId) return;
     S.quality = 'rapida';
     setVocals(voc, true);
-    $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = true; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = false; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
     applyRaw();
     toast('Listo, con la versión rápida. Si quedan restos de voz, más tarde podés tocar "Mejorar la separación".', 6500);
   } catch (e) { if (!SEP.cancel) toast('No se pudo separar la voz: ' + (e.message || e)); }
@@ -497,7 +499,7 @@ async function runLocal(songId) {
     if (S.song?.id !== songId) return;
     S.quality = 'alta';
     setVocals(voc, true);
-    $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = true; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = false; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
     updateSepUI(); applyRaw();
     toast('Listo: la voz quedó separada. Está silenciada para cantar encima; tocá el parlante de "Voz" para escucharla.', 6500);
   } catch (e) {
@@ -598,7 +600,7 @@ function liveHz() {
   return yin(dec, ctx.sampleRate / 2, 75, 1000, 0.15, yinScratch);
 }
 let monitor = false;
-$('micBtn').onclick = async () => {
+if ($('micBtn')) $('micBtn').onclick = async () => {
   if (monitor) { monitor = false; micOff(); }
   else if (await micOn()) { monitor = true; Sc.hit = Sc.n = 0; }
   $('micBtn').setAttribute('aria-pressed', monitor);
@@ -686,6 +688,13 @@ async function renderTakes() {
   if (!S.song) return;
   const list = await takesFor(S.song.id);
   if (!list.length) { const li = document.createElement('li'); li.className = 'note'; li.textContent = 'Todavía no grabaste ninguna toma de esta canción.'; ul.appendChild(li); return; }
+  const sc = list.filter((t) => t.score != null).sort((x, y) => x.at - y.at);
+  if (sc.length >= 2) {
+    const first = sc[0].score, last = sc[sc.length - 1].score, best = Math.max(...sc.map((t) => t.score));
+    const li = document.createElement('li'); li.className = 'note';
+    li.textContent = `Tu evolución en esta canción: empezaste con ${first}% de afinación, la última toma dio ${last}% y la mejor ${best}%.` + (last > first ? ' ¡Vas mejorando!' : '');
+    ul.appendChild(li);
+  }
   list.forEach((t, i) => {
     const li = document.createElement('li');
     const nm = document.createElement('span'); nm.className = 'nm';
@@ -758,10 +767,13 @@ $('linkClose').onclick = () => { window.EnsayoGroup?.unlink(); $('linkBar').hidd
 
 // ---------- vocal routine videos ----------
 const DEFAULT_VIDS = [
+  { youtube_id: 'ObtVFZ-phs8', title: 'Antes del show: vocalizá 30 minutos (Pili Noseda)', kind: 'preshow' },
+  { youtube_id: 'UEjlCE6KR8Y', title: 'Vocalización general de 30 minutos (Pili Noseda)', kind: 'general' },
+  { youtube_id: 'SZVRWvFjLkQ', title: 'Al levantarte: 15 minutos para la mañana (Pili Noseda)', kind: 'manana' },
   { youtube_id: 'jMXxnOiIcyA', title: 'Resonancia frontal, 10 minutos (Pili Noseda)', kind: 'especifica' },
   { youtube_id: 'TW9CB5jZwws', title: 'Voz de cabeza, 15 minutos (Pili Noseda)', kind: 'especifica' },
 ];
-const KINDS = { all: 'Todas', preshow: 'Antes de cantar', especifica: 'Específicas', general: 'Generales' };
+const KINDS = { all: 'Todas', preshow: 'Antes de cantar', manana: 'Al levantarse', general: 'Generales', especifica: 'Específicas' };
 let vidKind = 'all';
 const localVids = () => { try { return JSON.parse(localStorage.getItem('ensayo.videos') || '[]'); } catch { return []; } };
 const saveLocalVids = (v) => { try { localStorage.setItem('ensayo.videos', JSON.stringify(v)); } catch {} };
@@ -879,6 +891,7 @@ function updateRange() {
   if (laneRange[1] - laneRange[0] < 14) { const c = (laneRange[0] + laneRange[1]) / 2; laneRange = [Math.floor(c - 7), Math.ceil(c + 7)]; }
 }
 function drawLane(pos, youMidi) {
+  if (lane.hidden) return;
   const dpr = devicePixelRatio || 1, W = lane.clientWidth, H = lane.clientHeight;
   if (lane.width !== Math.round(W * dpr)) { lane.width = Math.round(W * dpr); lane.height = Math.round(H * dpr); }
   lctx.setTransform(dpr, 0, 0, dpr, 0, 0); lctx.clearRect(0, 0, W, H);
@@ -1023,20 +1036,23 @@ async function renderLibrary() {
 // ---------- warm-ups ----------
 const VOICES = { soprano: [60, 81], mezzo: [57, 77], contralto: [53, 74], tenor: [48, 69], baritono: [45, 65], bajo: [40, 60] };
 const VNAMES = { soprano: 'Soprano', mezzo: 'Mezzosoprano', contralto: 'Contralto', tenor: 'Tenor', baritono: 'Barítono', bajo: 'Bajo' };
-function classifyVoice(r) { let best = 'mezzo', bd = 1e9; for (const [k, [lo, hi]] of Object.entries(VOICES)) { const d = Math.abs(r.lo - lo) + Math.abs(r.hi - hi) * 1.3; if (d < bd) { bd = d; best = k; } } return best; }
 const EXS = [
-  { id: 'trill', name: 'Trino de labios en 5 notas', tip: 'Hacé vibrar los labios (brrr) o la lengua (rrr) sin apretar. Si no te sale, usá "u".', pat: [0, 2, 4, 5, 7, 5, 4, 2, 0], dur: 0.5 },
-  { id: 'siren', name: 'Sirena de octava', tip: 'Con "ng" (como al final de "tango"), deslizá de abajo hacia arriba y volvé, sin cortes.', glide: true, pat: [0, 12, 0], dur: 1.5 },
-  { id: 'arp', name: 'Arpegio "mi-ma-mo"', tip: 'Boca relajada, la "m" bien adelante. Una sílaba por nota.', pat: [0, 4, 7, 12, 7, 4, 0], dur: 0.5 },
-  { id: 'stac', name: 'Staccato "ja"', tip: 'Notas cortas, empujadas desde la panza, como una risa. Sin apretar la garganta.', pat: [0, 4, 7, 4, 0], dur: 0.33, stac: true },
-  { id: 'nine', name: 'Escala de 9 con "a"', tip: 'Empezá con "ng" y abrí a "a" sin cambiar el lugar del sonido. Aire parejo.', pat: [0, 2, 4, 5, 7, 9, 11, 12, 14, 12, 11, 9, 7, 5, 4, 2, 0], dur: 0.33 },
-  { id: 'hold', name: 'Nota larga y pareja', tip: 'Sostené la nota 4 tiempos con "u" o "o", sin que tiemble ni cambie el volumen.', pat: [0], dur: 4 },
+  { id: 'breath', area: 'Respiración', name: 'Soplo sostenido "sss"', tip: 'Tomá aire sin subir los hombros y soltalo con "sss" parejo, lo más largo que puedas sin apurarte. La app mide cuántos segundos aguantás.', breath: true, pat: [0], dur: 1 },
+  { id: 'trill', area: 'Vibración', name: 'Trino de labios en 5 notas', tip: 'Hacé vibrar los labios (brrr) o la lengua (rrr) sin apretar. Si no te sale, usá "u".', pat: [0, 2, 4, 5, 7, 5, 4, 2, 0], dur: 0.5 },
+  { id: 'siren', area: 'Vibración', name: 'Sirena de octava', tip: 'Con "ng" (como al final de "tango"), deslizá de abajo hacia arriba y volvé, sin cortes.', glide: true, pat: [0, 12, 0], dur: 1.5 },
+  { id: 'arp', area: 'Resonancia', name: 'Arpegio "mi-ma-mo"', tip: 'Boca relajada, la "m" bien adelante. Una sílaba por nota.', pat: [0, 4, 7, 12, 7, 4, 0], dur: 0.5 },
+  { id: 'stac', area: 'Respiración', name: 'Staccato "ja"', tip: 'Notas cortas, empujadas desde la panza, como una risa. Sin apretar la garganta.', pat: [0, 4, 7, 4, 0], dur: 0.33, stac: true },
+  { id: 'nine', area: 'Resonancia', name: 'Escala de 9 con "a"', tip: 'Empezá con "ng" y abrí a "a" sin cambiar el lugar del sonido. Aire parejo.', pat: [0, 2, 4, 5, 7, 9, 11, 12, 14, 12, 11, 9, 7, 5, 4, 2, 0], dur: 0.33 },
+  { id: 'straw', area: 'Vibración', name: 'Pajita en agua', tip: 'Poné una pajita en un vaso con 2 o 3 dedos de agua. Soplá haciendo "uuu" en cada nota: burbujas parejas, sin inflar los cachetes. Relaja y ordena la voz.', pat: [0, 2, 4, 2, 0], dur: 1.2 },
+  { id: 'strawSiren', area: 'Vibración', name: 'Sirena con pajita', tip: 'Con la pajita en el agua, deslizá de grave a agudo y volvé, sin cortar las burbujas. Ideal antes de los agudos.', glide: true, pat: [0, 9, 0], dur: 1.8 },
+  { id: 'hum', area: 'Resonancia', name: 'Bocca chiusa "mmm"', tip: 'Labios cerrados y dientes separados. Sentí cosquillas en labios y nariz. Si aprieta, bajá el volumen.', pat: [0, 2, 4, 5, 4, 2, 0], dur: 0.6 },
+  { id: 'hold', area: 'Respiración', name: 'Nota larga y pareja', tip: 'Sostené la nota 4 tiempos con "u" o "o", sin que tiemble ni cambie el volumen.', pat: [0], dur: 4 },
 ];
-let curEx = EXS[0];
+let curEx = EXS.find((e) => e.id === 'trill');
 const exList = $('exList');
 for (const ex of EXS) {
   const b = document.createElement('button'); b.setAttribute('aria-pressed', ex === curEx);
-  const t = document.createElement('b'); t.textContent = ex.name; const s = document.createElement('span'); s.textContent = ex.tip;
+  const t = document.createElement('b'); t.textContent = ex.name; const s = document.createElement('span'); s.textContent = (ex.area ? ex.area + ' · ' : '') + ex.tip;
   b.append(t, s); b.onclick = () => { stopWarm(); curEx = ex; for (const c of exList.children) c.setAttribute('aria-pressed', c === b); showEx(); };
   exList.appendChild(b);
 }
@@ -1080,36 +1096,61 @@ function renderForYou() {
 }
 // ---- range test ----
 const RT = { on: false };
+const VCENTER = { soprano: 70.5, mezzo: 67, contralto: 63.5, tenor: 58.5, baritono: 55, bajo: 50 };
+function classifyVoice(r) {
+  const mid = (r.lo + r.hi) / 2; let best = 'mezzo', bd = 1e9;
+  for (const [k, c] of Object.entries(VCENTER)) { const d = Math.abs(mid - c); if (d < bd) { bd = d; best = k; } }
+  // keep the previous type when we are near a border, so it doesn't jump between tests
+  if (r.prev && r.prev !== best && VCENTER[r.prev] && Math.abs(mid - VCENTER[r.prev]) - bd < 1.2) best = r.prev;
+  return best;
+}
+function rangeHistory() { try { return JSON.parse(localStorage.getItem('ensayo.registros') || '[]'); } catch { return []; } }
 $('rangeBtn').onclick = async () => {
   if (!(await micOn())) return;
   RT.on = true; $('rangeTest').hidden = false; $('rangeBtn').disabled = true;
-  const res = {};
+  const passes = [];
   try {
-    for (const [k, txt] of [['lo', 'Cantá "uuu" en tu nota más GRAVE cómoda (sin forzar) y sostenela.'], ['hi', 'Ahora cantá "uuu" en tu nota más AGUDA cómoda (sin gritar) y sostenela. Podés empezar en el medio y subir de a poco.']]) {
+    const steps = [
+      'Vuelta 1 de 2: con "uuu", deslizá despacio desde tu nota más GRAVE cómoda hasta la más AGUDA cómoda, y volvé. Sin forzar ni gritar.',
+      'Vuelta 2 de 2: lo mismo otra vez, como una sirena suave de abajo hacia arriba y de vuelta.',
+    ];
+    for (const txt of steps) {
       $('rangeStep').textContent = txt;
-      res[k] = await captureNote(k);
+      const p = await captureGlide();
       if (!RT.on) return;
+      if (p) passes.push(p);
     }
-    if (res.hi - res.lo < 7) { toast('Me dio un registro muy chico. Probá de nuevo, más cerca del micrófono.'); }
-    else { const rr = { lo: res.lo, hi: res.hi, at: Date.now() }; rr.type = classifyVoice(rr); saveRange(rr); try { localStorage.removeItem('ensayo.voz'); } catch {} showRange(); toast(`Tu voz se parece a la de ${VNAMES[rr.type].toLowerCase()}: de ${noteName(res.lo)} a ${noteName(res.hi)}.`, 6000); }
+    if (!passes.length) { toast('No te escuché bien. Probá de nuevo, más cerca del micrófono.'); return; }
+    const lo = passes.reduce((a, p) => a + p.lo, 0) / passes.length, hi = passes.reduce((a, p) => a + p.hi, 0) / passes.length;
+    if (hi - lo < 7) { toast('Me dio un registro muy chico. Probá de nuevo, deslizando más hacia el grave y el agudo.'); return; }
+    const hist = [...rangeHistory(), { lo, hi, at: Date.now() }].slice(-3); try { localStorage.setItem('ensayo.registros', JSON.stringify(hist)); } catch {}
+    const avg = { lo: hist.reduce((a, h) => a + h.lo, 0) / hist.length, hi: hist.reduce((a, h) => a + h.hi, 0) / hist.length };
+    const old = loadRange();
+    const rr = { lo: avg.lo, hi: avg.hi, at: Date.now(), n: hist.length };
+    rr.type = classifyVoice({ ...rr, prev: old?.type });
+    saveRange(rr); try { localStorage.removeItem('ensayo.voz'); } catch {} showRange();
+    toast(`Tu voz se parece a la de ${VNAMES[rr.type].toLowerCase()}: de ${noteName(rr.lo)} a ${noteName(rr.hi)}.` + (hist.length > 1 ? ` Promedio de tus últimas ${hist.length} mediciones.` : ''), 6500);
   } finally { RT.on = false; $('rangeTest').hidden = true; $('rangeBtn').disabled = false; if (!wMon && !monitor) micOff(); }
 };
 $('rangeCancel').onclick = () => { RT.on = false; };
-function captureNote(kind) {
+// one glide: keep only steady frames (pitch close to the previous ones), take the 5th and 95th percentile
+function captureGlide() {
   return new Promise((res) => {
-    const vals = []; let best = null; const t0 = performance.now();
+    const vals = [], recent = []; const t0 = performance.now(), LEN = 13000;
     const tick = () => {
       if (!RT.on) return res(null);
+      const el = performance.now() - t0;
       const hz = liveHz();
-      if (hz) { const m = hzToMidi(hz); $('rangeNow').textContent = noteName(m); vals.push(m); if (vals.length > 40) vals.shift(); }
-      // a stable note: last 30 frames within 0.7 semitones
-      if (vals.length >= 30) {
-        const sorted = [...vals].sort((a, b) => a - b), med = sorted[15];
-        if (sorted[27] - sorted[2] < 0.7) best = med;
+      if (hz) {
+        const m = hzToMidi(hz); recent.push(m); if (recent.length > 5) recent.shift();
+        if (recent.length === 5 && Math.max(...recent) - Math.min(...recent) < 1.5 && m > 33 && m < 88) { vals.push(m); $('rangeNow').textContent = noteName(m); }
+      } else recent.length = 0;
+      $('rangeBar').style.width = Math.min(100, el / LEN * 100) + '%';
+      if (el > LEN) {
+        if (vals.length < 40) return res(null);
+        const s = [...vals].sort((a, b) => a - b), q = (f) => s[Math.min(s.length - 1, Math.floor(f * s.length))];
+        return res({ lo: q(0.05), hi: q(0.95) });
       }
-      $('rangeBar').style.width = Math.min(100, vals.length / 30 * 100) + '%';
-      if (best != null && performance.now() - t0 > 2500) { $('rangeNow').textContent = noteName(best) + ' ✓'; return setTimeout(() => res(best), 700); }
-      if (performance.now() - t0 > 25000) return res(vals.length ? [...vals].sort((a, b) => a - b)[Math.floor(vals.length / 2)] : (kind === 'lo' ? 55 : 72));
       requestAnimationFrame(tick);
     };
     tick();
@@ -1150,15 +1191,20 @@ function buildEx(ex, t, g) {
   return { evs, end: t };
 }
 async function startWarm(list) {
+  if (list.length === 1 && list[0].breath) return startBreath();
+  list = list.filter((e) => !e.breath);
   audio(); stopWarm();
   W.gain = ctx.createGain(); W.gain.gain.value = 0.9; W.gain.connect(master);
   let t = ctx.currentTime + 0.3; W.events = [];
   W.names = [];
   for (const ex of list) { W.names.push({ t, ex }); const r = buildEx(ex, t, W.gain); W.events.push(...r.evs); t = r.end + 1.5; }
-  W.end = t; W.on = true; W.hit = W.n = 0;
+  W.end = t; W.on = true; W.hit = W.n = 0; W.startedAt = performance.now();
   $('wStart').textContent = 'Parar'; $('wStart').classList.remove('primary');
 }
 function stopWarm() {
+  if (W.on && W.n > 60) logWarm(Math.round(100 * W.hit / W.n));
+  else if (W.on && W.startedAt && performance.now() - W.startedAt > 30000) logWarm(null);
+  W.breath = null;
   if (W.gain) { try { W.gain.disconnect(); } catch {} W.gain = null; }
   W.on = false; $('wStart').textContent = 'Empezar'; $('wStart').classList.add('primary'); $('wTarget').firstChild.textContent = '—'; $('wStatus').textContent = '';
 }
@@ -1175,7 +1221,8 @@ function warmFrame() {
   let tgt = null;
   if (W.on) {
     const now = ctx.currentTime;
-    if (now > W.end) { stopWarm(); $('wStatus').textContent = 'Terminado. ¡Bien!'; }
+    if (W.breath) { breathFrame(); return; }
+    if (now > W.end) { stopWarm(); $('wStatus').textContent = 'Terminado. ¡Bien!'; renderWeek(); }
     for (const e of W.events) if (now >= e.t && now < e.t + e.d) { tgt = e; break; }
     if (W.names) { let cur = null; for (const n of W.names) if (now >= n.t) cur = n.ex; if (cur && cur !== curEx) { curEx = cur; showEx(); for (const c of exList.children) c.setAttribute('aria-pressed', c.firstChild.textContent === cur.name); } }
   }
@@ -1216,4 +1263,82 @@ showEx();
 showRange();
 renderLibrary();
 addEventListener('resize', () => { drawKbd(); drawWave(); });
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) { try { stopWarm(); } catch {} } });
+
+// ---------- lyrics & reference video ----------
+function renderLyrics() {
+  const has = !!(S.lyrics && S.lyrics.trim());
+  $('lyr').textContent = has ? S.lyrics.trim() : ''; $('lyrEmpty').hidden = has;
+  $('lyr').scrollTop = 0; $('ytChip').hidden = !S.yt;
+}
+function openLyrics() { $('lyrText').value = S.lyrics || ''; $('lyrYt').value = S.yt ? 'https://youtu.be/' + S.yt : ''; $('lyrAuto').checked = S.lyrAuto !== false; openSheet('lyrSheet'); }
+$('lyrBtn').onclick = openLyrics; $('lyrAdd').onclick = openLyrics;
+$('lyrSave').onclick = async () => {
+  const u = $('lyrYt').value.trim(); let yt = '';
+  if (u) { yt = ytId(u); if (!yt) return toast('No reconozco ese link de YouTube.'); }
+  S.lyrics = $('lyrText').value; S.yt = yt; S.lyrAuto = $('lyrAuto').checked;
+  await saveMeta({ lyrics: S.lyrics, yt: S.yt, lyrAuto: S.lyrAuto }); closeSheets(); renderLyrics(); toast('Guardado.');
+};
+$('ytChip').onclick = () => {
+  if (!S.yt) return; pause();
+  const ifr = document.createElement('iframe'); ifr.src = `https://www.youtube-nocookie.com/embed/${S.yt}?autoplay=1&rel=0`; ifr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; ifr.allowFullscreen = true; ifr.title = 'Video de referencia';
+  $('ytBox').replaceChildren(ifr); openSheet('ytSheet');
+};
+$('ytSheet').addEventListener('click', () => { if ($('ytSheet').hidden) $('ytBox').replaceChildren(); });
+let lyrTouch = 0;
+for (const ev of ['wheel', 'touchstart', 'pointerdown']) $('lyr').addEventListener(ev, () => { lyrTouch = performance.now(); }, { passive: true });
+setInterval(() => {
+  const el = $('lyr'); if (!S.song || !S.lyrAuto || !P.playing || !el.textContent || performance.now() - lyrTouch < 6000) return;
+  const max = el.scrollHeight - el.clientHeight; if (max <= 0) return;
+  const f = Math.min(1, Math.max(0, (songPos() - 4) / Math.max(10, S.song.duration - 14)));
+  el.scrollTop = f * max;
+}, 500);
+
+// ---------- breath meter and weekly progress ----------
+function loadProg() { try { return JSON.parse(localStorage.getItem('ensayo.progreso') || '{}'); } catch { return {}; } }
+function saveProg(p) { try { localStorage.setItem('ensayo.progreso', JSON.stringify(p)); } catch {} }
+function dayKey(d = new Date()) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function logWarm(score) {
+  const p = loadProg(); p.days = p.days || {}; const k = dayKey(); const d = p.days[k] || { n: 0, scores: [] };
+  d.n++; if (score != null) d.scores.push(score); p.days[k] = d;
+  for (const key of Object.keys(p.days)) if (Date.now() - new Date(key).getTime() > 90 * 864e5) delete p.days[key];
+  saveProg(p); renderWeek();
+}
+function renderWeek() {
+  const p = loadProg(), days = p.days || {}; let n = 0; const sc = [], prev = [];
+  for (let i = 0; i < 14; i++) { const d = new Date(Date.now() - i * 864e5), k = dayKey(d), v = days[k]; if (!v) continue; if (i < 7) { n++; sc.push(...v.scores); } else prev.push(...v.scores); }
+  const avg = (a) => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+  const parts = [];
+  if (n) parts.push(`Esta semana calentaste ${n} ${n === 1 ? 'día' : 'días'}.`);
+  const a = avg(sc), b = avg(prev);
+  if (a != null) parts.push(`Afinación en los ejercicios: ${a}%` + (b != null ? (a > b ? `, ${a - b} puntos más que la semana anterior.` : a < b ? `, ${b - a} puntos menos que la semana anterior.` : ', igual que la semana anterior.') : '.'));
+  if (p.breathBest) parts.push(`Tu mejor soplo: ${p.breathBest} segundos.`);
+  $('wWeek').textContent = parts.join(' '); $('wWeek').hidden = !parts.length;
+}
+async function startBreath() {
+  stopWarm(); if (!(await micOn())) return;
+  W.on = true; W.breath = { t0: 0, last: 0, phase: 'wait', at: performance.now() };
+  $('wStart').textContent = 'Parar'; $('wStart').classList.remove('primary');
+  $('wStatus').textContent = 'Tomá aire y empezá el "sss" cuando quieras.';
+}
+function breathFrame() {
+  const B = W.breath; if (!M.an) return;
+  M.an.getFloatTimeDomainData(M.buf); let e = 0; for (let i = 0; i < M.buf.length; i++) e += M.buf[i] * M.buf[i];
+  const rms = Math.sqrt(e / M.buf.length), now = performance.now(), loud = rms > 0.015;
+  if (B.phase === 'wait') { if (loud) { B.phase = 'on'; B.t0 = now; B.last = now; } else if (now - B.at > 30000) { stopWarm(); $('wStatus').textContent = 'No te escuché. Acercate al micrófono y probá de nuevo.'; } }
+  else if (B.phase === 'on') {
+    if (loud) B.last = now;
+    const secs = (B.last - B.t0) / 1000;
+    $('wTarget').firstChild.textContent = secs.toFixed(0) + ' s';
+    if (now - B.last > 700) {
+      const p = loadProg(), best = p.breathBest || 0, got = Math.round(secs);
+      if (got > best) { p.breathBest = got; saveProg(p); }
+      stopWarm(); if (!wMon && !monitor) micOff();
+      logWarm(null);
+      $('wStatus').textContent = got < 3 ? 'Fue muy corto. Probá de nuevo con un "sss" parejo.' : `Aguantaste ${got} segundos.` + (best ? (got > best ? ' ¡Es tu mejor marca!' : ` Tu mejor marca es ${best}.`) : '') + (got < 15 ? ' Con práctica se llega a 20 o más: soltá el aire más despacio.' : '');
+    }
+  }
+}
+renderWeek();
 }
