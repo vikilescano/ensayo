@@ -15,16 +15,18 @@ let toastT = 0;
 function toast(msg, ms = 4200) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms); }
 
 // ---------- tabs ----------
-const tabs = [['tab-song', 'v-song'], ['tab-warm', 'v-warm'], ['tab-group', 'v-group'], ['tab-lib', 'v-lib'], ['tab-help', 'v-help']];
+const tabs = [['tab-song', 'v-song'], ['tab-warm', 'v-warm'], ['tab-group', 'v-group'], ['tab-help', 'v-help']];
 function showTab(id) {
   for (const [t, v] of tabs) { const on = t === id; const tb = $(t); if (!tb) continue; tb.setAttribute('aria-selected', on); $(v).hidden = !on; }
-  if (id === 'tab-lib') renderLibrary();
-  if (id === 'tab-warm') { requestAnimationFrame(drawKbd); renderVideos(); renderForYou(); }
+  if (id === 'tab-song' && $('player').hidden) renderLibrary();
+  $('backHome').hidden = !(id === 'tab-song' && !$('player').hidden);
+  window.scrollTo(0, 0);
+  if (id === 'tab-warm') { requestAnimationFrame(drawKbd); renderForYou(); }
   if (id === 'tab-group') window.EnsayoGroup?.refresh?.();
   try { if (!/unirme=/.test(location.hash)) history.replaceState(null, '', id === 'tab-song' ? location.pathname : '#' + id.slice(4)); } catch {}
 }
 for (const [t] of tabs) $(t)?.addEventListener('click', () => showTab(t));
-const startTab = { '#warm': 'tab-warm', '#lib': 'tab-lib', '#help': 'tab-help', '#group': 'tab-group' }[location.hash];
+const startTab = { '#warm': 'tab-warm', '#help': 'tab-help', '#group': 'tab-group' }[location.hash];
 if (startTab) showTab(startTab);
 
 // ---------- IndexedDB (optional) ----------
@@ -114,7 +116,7 @@ const P = { playing: false, srcs: [], gInst: null, gVoc: null, gBack: null, star
 const MUTE = { inst: false, voc: true, back: false };
 function syncMute() {
   for (const [k, id, row, name] of [['inst', 'mInst', 'gInst', 'la música'], ['voc', 'mVoc', 'vocFader', 'la voz'], ['back', 'mBack', 'backFader', 'los coros']]) {
-    const b = $(id); b.setAttribute('aria-pressed', MUTE[k]); b.textContent = MUTE[k] ? '🔇' : '🔊';
+    const b = $(id); b.setAttribute('aria-pressed', MUTE[k]);
     b.setAttribute('aria-label', (MUTE[k] ? 'Activar ' : 'Silenciar ') + name);
     b.closest('.strip').classList.toggle('off', MUTE[k]);
   }
@@ -179,6 +181,22 @@ drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.ad
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
 $('newSong').onclick = () => $('file').click();
+function showPlayer(on) {
+  $('home').hidden = on; $('player').hidden = !on; $('backHome').hidden = !on;
+  if (!on) { renderLibrary(); }
+  window.scrollTo(0, 0);
+}
+$('backHome').onclick = () => { if (R.on) stopRecording(); pause(); showPlayer(false); };
+function openSheet(id) { const el = $(id); el.hidden = false; }
+function closeSheets() { for (const el of document.querySelectorAll('.sheetbg')) el.hidden = true; }
+for (const el of document.querySelectorAll('.sheetbg')) el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) closeSheets(); });
+$('toneBtn').onclick = () => { renderScale(); openSheet('toneSheet'); };
+$('takesBtn').onclick = () => { renderTakes(); openSheet('takesSheet'); };
+$('stReset').onclick = () => setSemis(0);
+function renderScale() {
+  const sc = $('scale'); sc.textContent = '';
+  for (let i = -12; i <= 12; i += 1) { const t = document.createElement('i'); if (i === S.semis) t.className = 'on'; else if (i === 0) t.className = 'zero'; sc.appendChild(t); }
+}
 
 async function fileId(blob) {
   try { const h = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join(''); }
@@ -196,15 +214,15 @@ async function loadFile(file, record) {
   audio();
   if (R.on) stopRecording();
   pause(); cancelSeparation(); cancelRender();
-  drop.hidden = true; $('player').hidden = false;
+  showPlayer(true);
   $('songName').textContent = record?.name || file.name.replace(/\.[^.]+$/, '');
   $('keyTag').textContent = 'Cargando…'; $('sepTag').textContent = '';
   try { S.mix = await decode(file); }
-  catch { toast('No pude leer ese archivo. Probá con un MP3 o un WAV.'); drop.hidden = false; $('player').hidden = true; return; }
+  catch { toast('No pude leer ese archivo. Probá con un MP3 o un WAV.'); showPlayer(false); return; }
   const id = record?.id || await fileId(file);
   S.song = { id, name: $('songName').textContent, file, duration: S.mix[0].length / SR };
   S.voc = null; S.back = null; S.inst = S.mix; S.guide = null; S.quality = null; S.key = null; S.bufInst = S.bufVoc = null;
-  S.semis = 0; S.speed = 1; S.bufBack = null; $('stOut').textContent = '0'; $('speed').value = 100; $('oSpeed').textContent = '100%';
+  S.semis = 0; S.speed = 1; S.bufBack = null; $('stOut').textContent = '0'; MUTE.voc = true; MUTE.inst = false; $('coach').hidden = true; $('speed').value = 100; $('oSpeed').textContent = '100%';
   P.pos = 0; P.loop = false; P.A = P.B = 0; setLoop(false); trail.length = 0;
   computePeaks();
   const rec = record || await idbGet('songs', id);
@@ -269,23 +287,26 @@ function updateSepUI() {
   $('sepIdle').hidden = (has && !canImprove) || SEP.running; $('sepRun').hidden = !SEP.running;
   $('sepBtn').textContent = canImprove ? 'Mejorar la separación' : 'Sacar la voz';
   $('sepNote').textContent = canImprove ? 'Con el servidor o en una compu queda con mejor calidad.' : 'Deja la pista de karaoke y la melodía para guiarte.';
-  $('gInst').previousElementSibling.textContent = has ? 'Música' : 'Canción';
   syncMute();
 }
 const flatKey = (pc, mode) => mode === 'major' ? [5, 10, 3, 8, 1].includes(pc) : [2, 7, 0, 5, 10].includes(pc);
 function updateKeyUI() {
-  if (!S.key) { $('keyTag').textContent = 'Tonalidad: analizando…'; $('keyLine').textContent = ''; $('keyFrom').textContent = $('keyTo').textContent = '…'; return; }
+  renderScale();
+  const sgn = S.semis ? ` ${S.semis > 0 ? '+' : ''}${S.semis}` : '';
+  if (!S.key) { $('keyTag').textContent = 'Tonalidad: analizando…'; $('keyLine').textContent = S.semis ? `${sgn.trim()} semitonos` : ''; $('keyFrom').textContent = '…'; $('keyTo').textContent = sgn.trim() || '0'; $('toneShort').textContent = sgn.trim() || '0'; return; }
   const from = keyName(S.key.pc, S.key.mode, flatKey(S.key.pc, S.key.mode));
   const np = (S.key.pc + S.semis + 120) % 12, to = keyName(np, S.key.mode, flatKey(np, S.key.mode));
-  $('keyFrom').textContent = from; $('keyTo').textContent = to;
+  const short = (k) => k.match(/\(([^)]+)\)/)[1];
+  $('keyFrom').textContent = from; $('keyTo').textContent = short(to);
+  $('toneShort').textContent = short(to) + sgn;
   $('keyTag').textContent = S.semis ? `Tonalidad: ${from.split(' (')[0]} → ${to.split(' (')[0]} (${S.semis > 0 ? '+' : ''}${S.semis})` : 'Tonalidad: ' + from;
-  $('keyLine').textContent = S.semis ? `${Math.abs(S.semis)} ${Math.abs(S.semis) === 1 ? 'semitono' : 'semitonos'} más ${S.semis > 0 ? 'agudo' : 'grave'} que el original.` : 'Tono original. Cada paso es medio tono.';
+  $('keyLine').textContent = to.split(' (')[0] + ' · ' + (S.semis ? `${Math.abs(S.semis)} ${Math.abs(S.semis) === 1 ? 'semitono' : 'semitonos'} más ${S.semis > 0 ? 'agudo' : 'grave'} que el original` : 'tono original');
 }
 $('suggestBtn').onclick = () => {
-  const out = $('suggestOut'); out.hidden = false;
+  const out = $('suggestOut');
   if (!S.guide) { out.textContent = 'Primero tocá "Sacar la voz": necesito la melodía para saber qué tan aguda o grave es.'; return; }
   const range = loadRange();
-  if (!range) { out.textContent = 'Necesito conocer tu registro. Andá a Calentamiento y tocá "Medir mi registro" (tarda 1 minuto).'; return; }
+  if (!range) { out.textContent = 'Primero medí tu voz: en Calentar, pestaña "Mi voz", tocá "Medir mi registro" (tarda 1 minuto).'; const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = 'Ir a medir mi voz'; b.onclick = () => { closeSheets(); showTab('tab-warm'); warmPane('wpVoice'); }; out.append(' ', b); return; }
   const r = suggestKey(S.guide.midi, range);
   if (!r) { out.textContent = 'No pude leer bien la melodía de esta canción.'; return; }
   const oct = r.octave > 0 ? ' cantándola una octava más aguda' : r.octave < 0 ? ' cantándola una octava más grave' : '';
@@ -352,8 +373,10 @@ async function runSeparation() {
         'Esperar', isMobile ? 'Seguir con menos calidad' : 'Seguir en esta compu');
       if (!go) { toast('Listo. Cuando vuelvas, tocá "Sacar la voz" de nuevo.'); return; }
     } else if (isMobile) {
-      const go = await choose('El servidor no responde', 'Podés probar de nuevo en un rato, o seguir ahora con una versión más simple: saca bastante la voz, pero pueden quedar restos.', 'Probar más tarde', 'Seguir con menos calidad');
+      const go = await choose('El servidor no pudo separar esta canción', `Podés probar de nuevo en un rato, o seguir ahora con una versión más simple: saca bastante la voz, pero pueden quedar restos. (Motivo: ${msg.slice(0, 160) || 'sin respuesta'})`, 'Probar más tarde', 'Seguir con menos calidad');
       if (!go) return;
+    } else {
+      toast(`El servidor no pudo separarla (${msg.slice(0, 120) || 'sin respuesta'}). La separo en esta compu.`, 7000);
     }
   } else if (isMobile) {
     const go = await choose('¿Cómo saco la voz?', 'En el celular, la mejor calidad puede tardar mucho o no alcanzar la memoria. La versión rápida tarda segundos, pero pueden quedar restos de la voz.', 'Probar mejor calidad', 'Versión rápida');
@@ -376,7 +399,9 @@ async function runServer(songId) {
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
   const coros = $('coros').checked;
-  const job = app.submit('/separar', [handle_file(S.song.file), coros]);
+  const src = S.song.file, nm = (src && src.name) || '';
+  const upload = /\.(mp3|wav|m4a|aac|ogg|flac|opus|webm)$/i.test(nm) ? src : new File([src], 'cancion.' + ((src.type || '').split('/')[1] || 'mp3').replace('mpeg', 'mp3').replace(/[^a-z0-9]/gi, ''), { type: src.type || 'audio/mpeg' });
+  const job = app.submit('/separar', [handle_file(upload), coros]);
   SEP.job = job;
   let data = null; const t0 = performance.now();
   const tick = setInterval(() => { const s = (performance.now() - t0) / 1000; if (!data) setSep(`Sacando la voz en el servidor… ${Math.round(s)} s`, Math.min(0.85, 0.1 + s / 120)); }, 1000);
@@ -576,7 +601,7 @@ let monitor = false;
 $('micBtn').onclick = async () => {
   if (monitor) { monitor = false; micOff(); }
   else if (await micOn()) { monitor = true; Sc.hit = Sc.n = 0; }
-  $('micBtn').setAttribute('aria-pressed', monitor); $('micBtn').textContent = monitor ? 'Afinación activa' : 'Ver mi afinación';
+  $('micBtn').setAttribute('aria-pressed', monitor);
   $('scoreBox').hidden = !monitor && !R.on;
 };
 
@@ -602,20 +627,20 @@ async function startRecording() {
   if (!(await micOn())) return;
   await ensureRecorderNode();
   if (M.node) M.node.port.postMessage({ on: true });
-  R.blocks = []; R.on = true; Sc.hit = Sc.n = 0; trail.length = 0;
+  R.blocks = []; R.on = true; Sc.hit = Sc.n = 0; trail.length = 0; if (!R.trial) R.stopAt = 0;
   const at = P.loop ? P.A : songPos();
   const t = play(at, ctx.currentTime + 0.25);
   R.startFrame = Math.round(t * ctx.sampleRate); R.startPos = P.loop ? P.A : at;
   const track = M.stream.getAudioTracks()[0]; const inLat = (track.getSettings && track.getSettings().latency) || 0.01;
   R.lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0) + inLat + Number($('lat').value) / 1000;
   P.onEnd = () => stopRecording();
-  $('recBtn').classList.add('on'); $('recBtn').textContent = '■ Terminar toma'; $('scoreBox').hidden = false;
+  $('recBtn').classList.add('on'); $('recLabel').textContent = 'Parar'; $('scoreBox').hidden = false;
 }
 async function stopRecording() {
   if (!R.on) return;
   R.on = false; if (M.node) M.node.port.postMessage({ on: false });
   P.onEnd = null; pause();
-  $('recBtn').classList.remove('on'); $('recBtn').textContent = '● Grabar toma';
+  $('recBtn').classList.remove('on'); $('recLabel').textContent = 'Grabar';
   const sr = ctx.sampleRate, skip = Math.round(R.lat * sr), from = R.startFrame + skip;
   let end = 0; for (const b of R.blocks) end = Math.max(end, b.f + b.d.length);
   const len = end - from;
@@ -623,6 +648,7 @@ async function stopRecording() {
   const pcm = new Float32Array(len);
   for (const b of R.blocks) { const o = b.f - from; for (let i = 0; i < b.d.length; i++) { const j = o + i; if (j >= 0 && j < len) pcm[j] = b.d[i]; } }
   R.blocks = [];
+  if (R.trial) { R.trial = false; R.stopAt = 0; if (!monitor) micOff(); $('scoreBox').hidden = !monitor; return trialResult(pcm, sr, R.startPos); }
   // normalize gently
   let pk = 0; for (const v of pcm) pk = Math.max(pk, Math.abs(v)); if (pk > 0.02 && pk < 0.7) { const g = 0.7 / pk; for (let i = 0; i < len; i++) pcm[i] *= g; }
   const take = { songId: S.song.id, at: Date.now(), sr, pcm, startPos: R.startPos, semis: S.semis, speed: S.speed, score: Sc.n > 20 ? Math.round(100 * Sc.hit / Sc.n) : null };
@@ -655,6 +681,7 @@ async function takePcm(t) {
   return new Float32Array(await t.pcm.arrayBuffer());
 }
 async function renderTakes() {
+  updateTakesCount();
   const ul = $('takes'); ul.textContent = '';
   if (!S.song) return;
   const list = await takesFor(S.song.id);
@@ -721,7 +748,8 @@ window.EnsayoApp = {
   link(gs, tone) {
     showTab('tab-song');
     $('linkBar').hidden = false;
-    $('linkText').textContent = `Practicando "${gs.title}" del grupo. ${S.song ? 'Si esta no es la canción, tocá "Otra canción".' : 'Subí tu archivo de esta canción.'}`;
+    $('linkText').textContent = `Practicando "${gs.title}" del grupo. Tu tono y tus tomas se guardan para el grupo.`;
+    if (!S.song) toast(`Agregá o abrí tu archivo de "${gs.title}" para practicarla.`, 6000);
     if (S.song) { if (tone != null && tone !== S.semis) setSemis(tone); renderTakes(); }
     else { pendingTone = tone ?? null; }
   },
@@ -768,9 +796,42 @@ $('vidForm').onsubmit = async (e) => {
   $('vfUrl').value = ''; $('vfTitle').value = ''; renderVideos(); toast('Video agregado.');
 };
 
+async function updateTakesCount() { if (!S.song) return; const n = (await takesFor(S.song.id)).length; $('takesBtn').textContent = n ? `Mis tomas (${n})` : 'Mis tomas'; }
+$('tryBtn').onclick = async () => {
+  const out = $('suggestOut');
+  if (!S.guide) { out.textContent = 'Para probar necesito la melodía: primero tocá "Sacar la voz".'; return; }
+  // the hardest 20 seconds: where the melody sits highest
+  const g = S.guide, win = Math.round(20 / g.hop); let best = 0, bestV = -1;
+  for (let i = 0; i + win < g.midi.length; i += Math.round(2 / g.hop)) {
+    const v = []; for (let j = i; j < i + win; j++) if (!isNaN(g.midi[j])) v.push(g.midi[j]);
+    if (v.length < win * 0.35) continue; v.sort((a, b) => a - b); const hi = v[Math.floor(v.length * 0.9)];
+    if (hi > bestV) { bestV = hi; best = i; }
+  }
+  const a = best * g.hop, b = Math.min(S.song.duration, a + 20);
+  closeSheets(); MUTE.voc = true; syncMute(); seek(a); P.pos = a;
+  toast(`Cantá esta parte (${fmt(a)} a ${fmt(b)}), que es la más aguda. Grabo 20 segundos.`, 5000);
+  R.trial = true; R.stopAt = b;
+  await startRecording();
+  if (!R.on) { R.trial = false; R.stopAt = 0; }
+};
+async function trialResult(pcm, sr, startPos) {
+  openSheet('toneSheet'); const out = $('suggestOut'); out.textContent = 'Escuchando tu prueba…';
+  try {
+    const tr = await analyze('pitch', pcm, sr);
+    const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, S.guide, { startPos, speed: S.speed, semis: S.semis, range: loadRange() });
+    if (!r) { out.textContent = 'No te escuché lo suficiente. Probá de nuevo cantando más fuerte o más cerca del celular.'; return; }
+    let shift = 0, why;
+    if ((r.accHigh != null && r.accHigh < 0.5) || r.bias < -35) { shift = -1; why = 'Las notas altas te costaron: te sugiero bajar medio tono.'; }
+    else if (r.bias > 35) { shift = -1; why = 'Te pasabas arriba de las notas, como forzando: probá medio tono más abajo.'; }
+    else if (r.score >= 70) why = `Te queda bien: afinaste ${r.score}% en la parte más aguda.`;
+    else why = `Afinaste ${r.score}%. El tono parece cómodo; conviene practicar la melodía.`;
+    out.textContent = why + ' ';
+    if (shift) { const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = `Bajar a ${S.semis + shift > 0 ? '+' : ''}${S.semis + shift} y probar de nuevo`; b.onclick = () => { setSemis(S.semis + shift); out.textContent = 'Listo. Cuando termine de procesar, tocá "Probar cantando" otra vez.'; }; out.append(b); }
+  } catch (e) { out.textContent = 'No pude analizar la prueba: ' + (e.message || e); }
+}
 async function coachTake(t) {
   const box = $('coach'); box.hidden = false; box.textContent = 'Escuchando tu toma…';
-  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  openSheet('takesSheet');
   try {
     const pcm = await takePcm(t);
     const tr = await analyze('pitch', pcm.slice(), t.sr);
@@ -782,8 +843,8 @@ async function coachTake(t) {
     const ul = document.createElement('ul');
     for (const tip of r.tips) { const li = document.createElement('li'); li.textContent = tip; ul.appendChild(li); }
     const row = document.createElement('div'); row.className = 'row';
-    if (r.worst) row.append(btn(`Repetir ${fmt(r.worst[0])} a ${fmt(r.worst[1])}`, () => { setLoop(true, r.worst[0], r.worst[1]); seek(r.worst[0]); }));
-    for (const ex of r.exercises) row.append(btn(`Ejercicio: ${ex}`, () => { showTab('tab-warm'); selectExercise(ex); }));
+    if (r.worst) row.append(btn(`Ir a ${fmt(r.worst[0])}`, () => { closeSheets(); seek(r.worst[0]); if (!P.playing) play(r.worst[0]); }));
+    for (const ex of r.exercises) row.append(btn(`Ejercicio: ${ex}`, () => { closeSheets(); showTab('tab-warm'); warmPane('wpEx'); selectExercise(ex); }));
     if (r.suggestShift) row.append(btn(`Probar tono ${S.semis + r.suggestShift > 0 ? '+' : ''}${S.semis + r.suggestShift}`, () => setSemis(S.semis + r.suggestShift)));
     box.append(h, ul, row);
   } catch (e) { box.textContent = 'No pude analizar la toma: ' + (e.message || e); }
@@ -889,12 +950,11 @@ let drag = null;
 wave.addEventListener('pointerdown', (e) => { if (!S.song) return; wave.setPointerCapture(e.pointerId); drag = { x: e.offsetX, moved: false }; });
 wave.addEventListener('pointermove', (e) => {
   if (!drag) return; if (Math.abs(e.offsetX - drag.x) > 6) drag.moved = true;
-  if (drag.moved) { const d = S.song.duration, W = wave.clientWidth; const a = Math.min(drag.x, e.offsetX) / W * d, b = Math.max(drag.x, e.offsetX) / W * d; P.A = Math.max(0, a); P.B = Math.min(d, b); P.loop = true; $('loopBtn').setAttribute('aria-pressed', true); $('loopBtn').textContent = 'Repitiendo tramo'; drawWave(); }
+  if (drag.moved) { trail.length = 0; }
 });
 wave.addEventListener('pointerup', (e) => {
   if (!drag) return; const d = S.song.duration, W = wave.clientWidth;
-  if (drag.moved && P.B - P.A > 0.5) setLoop(true, P.A, P.B);
-  else { if (drag.moved) setLoop(false); seek(e.offsetX / W * d); }
+  seek(e.offsetX / W * d);
   drag = null;
 });
 
@@ -922,7 +982,8 @@ function frame() {
     $('youNote').textContent = you ? noteName(you) : '—';
     drawLane(pos, you);
     drawWave();
-    $('time').textContent = `${fmt(pos)} / ${fmt(S.song.duration)}`;
+    $('time').textContent = fmt(pos); $('timeLeft').textContent = '-' + fmt(S.song.duration - pos);
+    if (R.on && R.stopAt && pos >= R.stopAt) stopRecording();
   }
   if (!$('v-warm').hidden) warmFrame();
 }
@@ -939,7 +1000,7 @@ async function renderLibrary() {
   const ul = $('lib'); ul.textContent = '';
   const songs = ((await idbAll('songs')) || []).sort((a, b) => b.addedAt - a.addedAt);
   const takes = (await idbAll('takes')) || [];
-  if (!songs.length) { const li = document.createElement('li'); li.textContent = (await db()) ? 'Todavía no subiste canciones.' : 'Este navegador no deja guardar canciones acá. Igual podés usar la app: subí la canción cada vez.'; ul.appendChild(li); }
+  if (!songs.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = (await db()) ? 'Todavía no agregaste canciones. Tocá "Agregar canción" y elegí un archivo de música de tu celular o compu.' : 'Este navegador no deja guardar canciones. Igual podés usar la app: agregá la canción cada vez.'; ul.appendChild(li); }
   for (const s of songs) {
     const li = document.createElement('li');
     const nm = document.createElement('div'); nm.className = 'nm';
@@ -947,23 +1008,22 @@ async function renderLibrary() {
     const m = document.createElement('small'); const n = takes.filter((t) => t.songId === s.id).length;
     m.textContent = `${fmt(s.duration)} · ${s.vocL ? 'voz separada' : 'sin separar'}${s.key ? ' · ' + keyName(s.key.pc, s.key.mode) : ''}${n ? ` · ${n} toma${n > 1 ? 's' : ''}` : ''}`;
     nm.append(b, m);
-    const open = btn('Abrir', () => { showTab('tab-song'); loadFile(s.file, s); });
-    open.classList.add('primary');
-    const del = btn('Borrar', async () => { await idbDel('songs', s.id); for (const t of takes.filter((t) => t.songId === s.id)) await idbDel('takes', t.id); renderLibrary(); });
-    li.append(nm, open, del); ul.appendChild(li);
+    nm.onclick = () => loadFile(s.file, s);
+    const th = document.createElement('div'); th.className = 'thumb'; th.textContent = s.vocL ? '🎤' : '♪'; th.onclick = nm.onclick;
+    const del = btn('🗑', async () => { if (!confirm('¿Borrar "' + s.name + '" de este dispositivo?')) return; await idbDel('songs', s.id); for (const t of takes.filter((t) => t.songId === s.id)) await idbDel('takes', t.id); renderLibrary(); });
+    del.setAttribute('aria-label', 'Borrar ' + s.name);
+    li.append(th, nm, del); ul.appendChild(li);
   }
   try { const est = await navigator.storage?.estimate?.(); if (est) $('storage').textContent = `Usando ${Math.round(est.usage / 1e6)} MB de este navegador`; } catch {}
 }
 
 // ---------- device note ----------
-(function deviceNote() {
-  const n = $('devNote');
-  if (isMobile) n.textContent = 'En el celular sacar la voz puede tardar mucho o no alcanzar la memoria. En una compu anda mucho mejor. El cambio de tono y la grabación andan bien en el celular.';
-  else n.textContent = 'La primera vez baja el modelo de separación (unos 175 MB). Con una placa de video tarda menos que la canción; sin ella, unos minutos.';
-})();
+(function deviceNote() { $('devNote').textContent = ''; })();
 
 // ---------- warm-ups ----------
-const VOICES = { soprano: [60, 81], mezzo: [57, 77], contralto: [53, 74], tenor: [48, 69], baritono: [45, 65] };
+const VOICES = { soprano: [60, 81], mezzo: [57, 77], contralto: [53, 74], tenor: [48, 69], baritono: [45, 65], bajo: [40, 60] };
+const VNAMES = { soprano: 'Soprano', mezzo: 'Mezzosoprano', contralto: 'Contralto', tenor: 'Tenor', baritono: 'Barítono', bajo: 'Bajo' };
+function classifyVoice(r) { let best = 'mezzo', bd = 1e9; for (const [k, [lo, hi]] of Object.entries(VOICES)) { const d = Math.abs(r.lo - lo) + Math.abs(r.hi - hi) * 1.3; if (d < bd) { bd = d; best = k; } } return best; }
 const EXS = [
   { id: 'trill', name: 'Trino de labios en 5 notas', tip: 'Hacé vibrar los labios (brrr) o la lengua (rrr) sin apretar. Si no te sale, usá "u".', pat: [0, 2, 4, 5, 7, 5, 4, 2, 0], dur: 0.5 },
   { id: 'siren', name: 'Sirena de octava', tip: 'Con "ng" (como al final de "tango"), deslizá de abajo hacia arriba y volvé, sin cortes.', glide: true, pat: [0, 12, 0], dur: 1.5 },
@@ -984,20 +1044,27 @@ function showEx() { $('exName').textContent = curEx.name; $('exTip').textContent
 function selectExercise(name) { const ex = EXS.find((e) => e.name === name || e.id === name); if (!ex) return; stopWarm(); curEx = ex; for (const c of exList.children) c.setAttribute('aria-pressed', c.firstChild.textContent === ex.name); showEx(); $('exName').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 function voiceRange() {
   const r = loadRange();
-  if ($('voice').value === 'medido' && r) return [Math.round(r.lo) + 1, Math.round(r.hi) - 1];
+  if (r && r.type === $('voice').value) return [Math.round(r.lo) + 1, Math.round(r.hi) - 1];
   return VOICES[$('voice').value] || VOICES.mezzo;
 }
 function showRange() {
-  const r = loadRange(), o = $('optMedido');
+  const r = loadRange();
+  let saved = null; try { saved = localStorage.getItem('ensayo.voz'); } catch {}
   if (r) {
-    o.hidden = false; o.textContent = `Mi registro medido (${noteName(r.lo)} a ${noteName(r.hi)})`;
-    if ($('voice').dataset.touched !== '1') $('voice').value = 'medido';
-    $('rangeNote').textContent = `Tu registro medido va de ${noteName(r.lo)} a ${noteName(r.hi)}. Los ejercicios suben y bajan dentro de él.`;
-    $('rangeBtn').textContent = 'Medirlo de nuevo';
-  } else $('rangeNote').textContent = 'Ahora los ejercicios usan el tipo de voz elegido abajo. Mejor medí tu registro: cantás tu nota más grave y la más aguda cómodas.';
+    if (!r.type) r.type = classifyVoice(r);
+    if (!saved) $('voice').value = r.type;
+    $('voiceType').textContent = VNAMES[r.type];
+    $('rangeNote').textContent = `Tu registro medido va de ${noteName(r.lo)} a ${noteName(r.hi)}, que se parece al de ${VNAMES[r.type].toLowerCase()}. Los ejercicios suben y bajan dentro de tu registro.`;
+    $('rangeBtn').textContent = 'Medir de nuevo';
+  } else if (saved) { $('voiceType').textContent = VNAMES[saved] + ' (elegido a mano)'; }
+  if (saved) $('voice').value = saved;
+  const [lo, hi] = voiceRange();
+  $('wVoiceLine').textContent = `Para tu voz: ${VNAMES[$('voice').value]}, de ${noteName(lo)} a ${noteName(hi)}. Cambiala en "Mi voz".`;
   renderForYou();
 }
-$('voice').addEventListener('change', () => { $('voice').dataset.touched = '1'; });
+$('voice').addEventListener('change', () => { try { localStorage.setItem('ensayo.voz', $('voice').value); } catch {} stopWarm(); showRange(); drawKbd(); });
+function warmPane(id) { for (const [b, p] of [['wsEx', 'wpEx'], ['wsVid', 'wpVid'], ['wsVoice', 'wpVoice']]) { $(b).setAttribute('aria-selected', p === id); $(p).hidden = p !== id; } if (id === 'wpVid') renderVideos(); if (id === 'wpEx') requestAnimationFrame(drawKbd); }
+$('wsEx').onclick = () => warmPane('wpEx'); $('wsVid').onclick = () => warmPane('wpVid'); $('wsVoice').onclick = () => warmPane('wpVoice');
 function renderForYou() {
   const box = $('forYou'); const n = needsSummary();
   if (!n.length) { box.hidden = true; return; }
@@ -1024,7 +1091,7 @@ $('rangeBtn').onclick = async () => {
       if (!RT.on) return;
     }
     if (res.hi - res.lo < 7) { toast('Me dio un registro muy chico. Probá de nuevo, más cerca del micrófono.'); }
-    else { saveRange({ lo: res.lo, hi: res.hi, at: Date.now() }); $('voice').dataset.touched = ''; showRange(); toast(`Listo: tu registro va de ${noteName(res.lo)} a ${noteName(res.hi)}.`); }
+    else { const rr = { lo: res.lo, hi: res.hi, at: Date.now() }; rr.type = classifyVoice(rr); saveRange(rr); try { localStorage.removeItem('ensayo.voz'); } catch {} showRange(); toast(`Tu voz se parece a la de ${VNAMES[rr.type].toLowerCase()}: de ${noteName(res.lo)} a ${noteName(res.hi)}.`, 6000); }
   } finally { RT.on = false; $('rangeTest').hidden = true; $('rangeBtn').disabled = false; if (!wMon && !monitor) micOff(); }
 };
 $('rangeCancel').onclick = () => { RT.on = false; };
@@ -1097,7 +1164,7 @@ function stopWarm() {
 }
 $('wStart').onclick = () => { if (W.on) stopWarm(); else startWarm([curEx]); };
 $('routine').onclick = () => { if (W.on) stopWarm(); startWarm(EXS); };
-$('voice').onchange = () => { stopWarm(); drawKbd(); };
+
 let wMon = false;
 $('wMic').onclick = async () => {
   if (wMon) { wMon = false; if (!monitor) micOff(); } else if (await micOn()) wMon = true;
@@ -1147,5 +1214,6 @@ function drawKbd() {
 }
 showEx();
 showRange();
+renderLibrary();
 addEventListener('resize', () => { drawKbd(); drawWave(); });
 }

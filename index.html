@@ -15,311 +15,294 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111111);--ink:light-dark(#111111,#f2f2f0);--mute:light-dark(#5d5d5a,#a9a9a4);--panel:light-dark(#efefec,#1d1d1c);--line:light-dark(#d9d9d4,#333331);--red:#e8322b;--red2:light-dark(#c4221c,#ff5a4f);--ok:light-dark(#127a4b,#4fd18d);--guide:light-dark(#111111,#f2f2f0)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--ink:light-dark(#111111,#f2f2f0);--mute:light-dark(#5d5d5a,#a3a6ab);--panel:light-dark(#f0f0ed,#1e2024);--panel2:light-dark(#e4e4e0,#2a2d32);--line:light-dark(#d9d9d4,#34373c);--red:#e8322b;--red2:light-dark(#c4221c,#ff5a4f);--ok:light-dark(#127a4b,#4fd18d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Archivo Narrow",Archivo,sans-serif;line-height:1.05;margin:0}
-h1{font-size:clamp(32px,6vw,48px);font-weight:700;letter-spacing:-.01em}
-h2{font-size:22px;font-weight:700}
-h3{font-size:18px;font-weight:700}
-p{margin:.4em 0}
-small,.mute{color:var(--mute)}
-.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
-header{border-bottom:1px solid var(--line)}
-.top{display:flex;flex-wrap:wrap;align-items:end;gap:10px 24px;padding:18px 0 0}
-.top .sub{flex:1 1 280px;color:var(--mute);padding-bottom:6px}
-.dot{display:inline-block;width:.42em;height:.42em;border-radius:50%;background:var(--red);vertical-align:.35em;margin-left:.08em}
-nav{display:flex;gap:4px;margin-top:14px;overflow-x:auto}
-nav button{border:0;background:none;font:600 16px Archivo,sans-serif;color:var(--mute);padding:12px 14px;border-bottom:3px solid transparent;min-height:44px;cursor:pointer}
-nav button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
-button,select,input{font:inherit;color:inherit}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;font-size:17px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer}
-.btn:hover{border-color:var(--ink)}
-.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.btn.rec{background:var(--red);color:#fff;border-color:var(--red)}
-.btn.rec.on{animation:pulse 1.2s infinite}
-@keyframes pulse{50%{opacity:.65}}
-@media (prefers-reduced-motion:reduce){.btn.rec.on{animation:none}}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.icon{width:54px;padding:0;font-size:20px}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Archivo Narrow",Archivo,sans-serif;line-height:1.1;margin:0}
+h2{font-size:24px}h3{font-size:19px}
+p{margin:.35em 0}
+.note,small{color:var(--mute);font-size:15px}
+.lead{font-size:18px}
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 18px;border-radius:14px;border:0;background:var(--panel2);font-weight:600;font-size:17px;cursor:pointer;text-decoration:none;color:inherit}
+.btn.primary{background:var(--red);color:#fff}
+.btn.small{min-height:40px;padding:0 12px;font-size:15px;border-radius:10px}
+.btn:disabled{opacity:.45}
 :focus-visible{outline:3px solid var(--red);outline-offset:2px}
-main{padding:20px 0 40px}
-.view[hidden]{display:none!important}
-.drop{border:2px dashed var(--line);border-radius:16px;padding:48px 20px;text-align:center;display:grid;gap:10px;place-items:center;cursor:pointer;min-height:44vh;align-content:center}
-.drop.over{border-color:var(--red);background:var(--panel)}
-.drop strong{font:700 clamp(24px,4vw,34px)/1.1 "Archivo Narrow",sans-serif}
-.songhead{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;margin-bottom:12px}
-.songhead h2{font-size:clamp(22px,3.4vw,30px)}
-.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--panel);font-size:14px;font-weight:600}
-.stage{position:relative;border-radius:16px;overflow:hidden;background:var(--panel)}
-#lane{display:block;width:100%;height:clamp(240px,42vh,440px)}
-.readout{position:absolute;left:14px;top:10px;display:flex;gap:18px;flex-wrap:wrap;pointer-events:none}
-.readout div{font:600 13px Archivo,sans-serif;color:var(--mute)}
-.readout b{display:block;font:700 26px/1 "Archivo Narrow",sans-serif;color:var(--ink)}
-.readout .you b{color:var(--red2)}
-.score{position:absolute;right:14px;top:10px;text-align:right;font:600 13px Archivo;color:var(--mute);pointer-events:none}
-.score b{display:block;font:800 34px/1 "Archivo Narrow";color:var(--ink)}
-#wave{display:block;width:100%;height:64px;cursor:pointer;touch-action:none;margin-top:10px}
-.transport{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 18px}
-.time{font:600 16px "Archivo Narrow";min-width:110px;font-variant-numeric:tabular-nums}
-.spacer{flex:1}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
-.card{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:12px;align-content:start}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-label{font-weight:600;font-size:15px}
-.fader{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:10px;align-items:center}
-input[type=range]{width:100%;accent-color:var(--red);height:44px}
-.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
-.stepper{display:flex;align-items:center;gap:8px}
-.stepper output{font:800 36px/1 "Archivo Narrow";min-width:2.6em;text-align:center;font-variant-numeric:tabular-nums}
-.keyline{font-size:15px}
-.switch{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500}
+.spacer{flex:1}
+.card{background:var(--panel);border-radius:18px;padding:16px;display:grid;gap:12px;align-content:start}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
+input[type=range]{width:100%;accent-color:var(--red);height:40px}
+.switch{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
 .switch input{width:22px;height:22px;accent-color:var(--red)}
-.takes{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.takes li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--bg);border-radius:10px;padding:8px 10px}
-.takes .nm{flex:1 1 140px;font-weight:600}
-.small{min-height:36px;padding:0 10px;font-size:14px}
-.note{font-size:14px;color:var(--mute)}
-.warn{font-size:14px;color:var(--red2)}
-/* warmups */
-.wu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px}
-@media(max-width:820px){.wu{grid-template-columns:minmax(0,1fr)}}
-.ex{display:grid;gap:8px}
-.ex button{text-align:left;display:grid;gap:2px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer;min-height:44px}
-.ex button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
-.ex b{font:700 17px "Archivo Narrow"}
-.ex span{font-size:14px;color:var(--mute)}
-.wustage{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:14px}
-.big{font:800 clamp(56px,10vw,96px)/1 "Archivo Narrow";letter-spacing:-.02em}
-.big small{font-size:.35em;font-weight:600;color:var(--mute);letter-spacing:0}
-#kbd{display:block;width:100%;height:120px}
-.lib{display:grid;gap:10px;list-style:none;padding:0;margin:0}
-.lib li{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--panel);border-radius:12px;padding:12px 14px}
-.lib .nm{flex:1 1 220px}
-.lib .nm b{display:block}
-footer{border-top:1px solid var(--line);padding:18px 0 30px;font-size:14px;color:var(--mute)}
-footer a{color:inherit}
-.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;max-width:min(92vw,560px);z-index:9;box-shadow:0 6px 20px #0004}
-.toast[hidden]{display:none}
-.hint{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--mute)}
-.help{display:grid;gap:14px;max-width:1100px}
-.help .lead{font-size:20px}
-.helpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
-.help article{background:var(--panel);border-radius:16px;padding:20px;font-size:19px;line-height:1.5}
-.help h3{font-size:24px;margin-bottom:6px}
-.help ol{padding-left:1.4em;margin:.4em 0}
-.help li{margin:.45em 0;padding-left:.2em}
-.help li::marker{font-weight:800;color:var(--red2)}
-.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
-.modal{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:10}
-.modal[hidden]{display:none}
-.mbox{background:var(--bg);color:var(--ink);border-radius:18px;padding:22px;max-width:480px;display:grid;gap:14px;font-size:18px}
-.mbox .btn{flex:1 1 180px}
-.linkbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border-left:4px solid var(--red);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-weight:600}
-.linkbar span{flex:1 1 220px}
-.gin{width:100%;min-height:50px;font-size:17px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.gin{width:100%;min-height:50px;font-size:17px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
 textarea.gin{min-height:90px}
-.gsongs{display:grid;gap:12px}
-.gsong{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:8px}
+select{min-height:50px;font-size:17px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
+/* app shell */
+.app{max-width:760px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding-bottom:84px}
+.topbar{display:flex;align-items:center;gap:10px;padding:14px 16px 8px}
+.topbar h1{font-size:28px;flex:1}
+.topbar .dot{display:inline-block;width:.35em;height:.35em;border-radius:50%;background:var(--red);margin-left:.08em;vertical-align:.4em}
+.iconbtn{width:46px;height:46px;border-radius:14px;border:0;background:var(--panel2);font-size:22px;cursor:pointer;display:grid;place-items:center}
+main{flex:1;padding:0 16px}
+.view{display:grid;gap:14px;align-content:start}
+nav.bottom{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav.bottom .in{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;max-width:560px}
+nav.bottom button{border:0;background:none;border-radius:14px;min-height:58px;display:grid;place-items:center;gap:0;font-size:13px;font-weight:600;color:var(--mute);cursor:pointer;padding:4px}
+nav.bottom button svg{width:24px;height:24px}
+nav.bottom button[aria-selected=true]{background:var(--panel2);color:var(--ink)}
+/* library */
+.addrow{display:grid;grid-template-columns:1fr;gap:10px}
+.addbtn{min-height:64px;font-size:19px;border-radius:16px}
+.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.lib li{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.lib .thumb{width:52px;height:52px;border-radius:12px;background:var(--panel2);display:grid;place-items:center;flex:none;font-size:22px}
+.lib .nm{flex:1;cursor:pointer}
+.lib .nm b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{padding:28px 8px;text-align:center;color:var(--mute)}
+/* player */
+.ptop{display:grid;gap:6px}
+.ptop h2{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{padding:3px 10px;border-radius:99px;background:var(--panel2);font-size:14px;font-weight:600}
+.stage{position:relative;border-radius:16px;overflow:hidden;background:var(--panel)}
+#lane{display:block;width:100%;height:clamp(150px,26vh,300px)}
+.readout{position:absolute;left:12px;top:8px;display:flex;gap:16px;pointer-events:none}
+.readout div{font:600 12px Archivo;color:var(--mute)}
+.readout b{display:block;font:700 22px/1 "Archivo Narrow";color:var(--ink)}
+.readout .you b{color:var(--red2)}
+.score{position:absolute;right:12px;top:8px;text-align:right;font:600 12px Archivo;color:var(--mute);pointer-events:none}
+.score b{display:block;font:800 26px/1 "Archivo Narrow";color:var(--ink)}
+.mixer{display:grid;gap:4px}
+.strip{display:grid;grid-template-columns:54px minmax(0,1fr) 2.6em;gap:10px;align-items:center}
+.strip output{font-size:14px;color:var(--mute);text-align:right}
+.mute{width:54px;height:50px;border-radius:14px;border:0;background:var(--panel2);cursor:pointer;display:grid;place-items:center;position:relative}
+.mute svg{width:26px;height:26px}
+.mute[aria-pressed=true]{opacity:.45}
+.mute[aria-pressed=true]::after{content:"";position:absolute;width:34px;height:3px;background:var(--red2);transform:rotate(-40deg);border-radius:2px}
+.strip.off input{opacity:.35}
+.sepbox{display:grid;gap:8px;background:var(--panel);border-radius:16px;padding:14px}
+.sepbox .btn{width:100%}
+.seek{display:grid;gap:2px}
+#wave{display:block;width:100%;height:44px;cursor:pointer;touch-action:none}
+.times{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.transport{display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:10px}
+.transport .play{width:72px;height:72px;border-radius:50%;background:var(--ink);color:var(--bg);border:0;font-size:28px;cursor:pointer}
+.transport .skip{width:50px;height:50px;border-radius:50%;border:0;background:var(--panel2);font-size:15px;font-weight:700;cursor:pointer}
+.recbtn{justify-self:start;display:grid;place-items:center;gap:2px;border:0;background:none;cursor:pointer;font-size:12px;font-weight:700;color:var(--mute)}
+.recbtn i{width:44px;height:44px;border-radius:50%;background:var(--red);display:block;border:4px solid var(--panel2)}
+.recbtn.on i{border-radius:12px;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.recbtn.on i{animation:none}}
+.tonebtn{justify-self:end;display:grid;place-items:center;gap:0;border:0;background:var(--panel2);border-radius:14px;min-width:62px;min-height:54px;padding:4px 10px;cursor:pointer}
+.tonebtn small{font-size:11px}
+.tonebtn b{font:800 19px/1 "Archivo Narrow";color:var(--red2)}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tools .btn{min-height:46px;font-size:15px;padding:0 6px}
+.tools .btn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+/* sheets */
+.sheetbg{position:fixed;inset:0;background:#0007;z-index:8;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:760px;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px}
+.sheet .grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:0 auto}
+.sheet h2{text-align:center}
+.keycircle{width:84px;height:84px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font:800 24px "Archivo Narrow";margin:0 auto}
+.keysub{text-align:center;color:var(--mute);margin-top:-6px}
+.ticks{display:grid;grid-template-columns:54px 1fr 54px;align-items:center;gap:10px}
+.ticks .scale{display:flex;justify-content:space-between;align-items:center;height:44px}
+.ticks .scale i{width:2px;height:26px;background:var(--line);border-radius:2px}
+.ticks .scale i.on{background:var(--red);height:40px;width:3px}
+.ticks .scale i.zero{background:var(--ink)}
+.suggest{background:var(--panel);border-radius:14px;padding:14px;display:grid;gap:8px}
+.takes{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.takes li{background:var(--panel);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.takes .nm{flex:1 1 160px;font-weight:600}
+.coach{background:var(--panel);border-radius:14px;padding:14px;display:grid;gap:10px;border-left:4px solid var(--red)}
+.coach ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
+.linkbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border-left:4px solid var(--red);border-radius:12px;padding:10px 14px;font-weight:600}
+.linkbar span{flex:1 1 200px}
+/* segmented */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--panel);border-radius:14px;padding:4px;gap:4px}
+.seg button{border:0;background:none;border-radius:11px;min-height:44px;font-weight:700;font-size:15px;color:var(--mute);cursor:pointer}
+.seg button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
+.pane{display:grid;gap:14px}
+/* warmups */
+.ex{display:grid;gap:8px}
+.ex button{text-align:left;display:grid;gap:2px;padding:12px 14px;border-radius:14px;border:0;background:var(--panel);cursor:pointer}
+.ex button[aria-pressed=true]{box-shadow:inset 4px 0 0 var(--red);background:var(--panel2)}
+.ex b{font:700 17px "Archivo Narrow"}.ex span{font-size:14px;color:var(--mute)}
+.big{font:800 clamp(44px,12vw,72px)/1 "Archivo Narrow"}
+.big small{font-size:.32em;font-weight:600;color:var(--mute)}
+#kbd{display:block;width:100%;height:96px}
+.voicecard{display:grid;gap:6px}
+.voicetype{font:800 30px/1.1 "Archivo Narrow"}
+.rangetest{display:grid;gap:10px;background:var(--bg);border-radius:12px;padding:14px}
+.foryou{background:var(--panel);border-radius:14px;padding:12px;display:grid;gap:8px;border-left:4px solid var(--red)}
+.vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.vid{background:var(--panel);border-radius:14px;overflow:hidden;display:grid}
+.vid .frame{aspect-ratio:16/9;background:#000;display:grid;place-items:center}
+.vid .frame iframe{width:100%;height:100%;border:0}
+.vid .frame button{color:#fff;background:var(--red);border:0;border-radius:99px;min-height:54px;padding:0 22px;font:700 17px Archivo;cursor:pointer}
+.vid .info{padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.vid .info b{flex:1 1 160px}
+/* group & help (kept) */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.gsongs{display:grid;gap:10px}
+.gsong{background:var(--panel);border-radius:16px;padding:14px;display:grid;gap:8px}
 .gsong .meta{margin:0;font-size:15px}
 .gtakes{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:10px}
 .gtake{background:var(--bg);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
 .gcomments p{margin:.2em 0;font-size:15px}
-.routines{margin-top:28px;display:grid;gap:12px}
-.vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
-.vid{background:var(--panel);border-radius:14px;overflow:hidden;display:grid}
-.vid .frame{aspect-ratio:16/9;background:#000;display:grid;place-items:center}
-.vid .frame iframe{width:100%;height:100%;border:0}
-.vid .frame button{color:#fff;background:var(--red);border:0;border-radius:99px;min-height:56px;padding:0 22px;font:700 17px Archivo;cursor:pointer}
-.vid .info{padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.vid .info b{flex:1 1 160px}
-select{min-height:50px;font-size:17px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
-.mixer{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:12px;margin-bottom:14px}
-.sepidle{display:grid;gap:8px;justify-items:start}
-.btn.big{min-height:60px;font-size:20px;padding:0 28px}
-.strip{display:grid;grid-template-columns:56px 6em minmax(0,1fr) 3em;gap:10px;align-items:center;font-weight:700;font-size:17px}
-.mute{width:56px;height:50px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:22px;cursor:pointer}
-.mute[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.strip.off label,.strip.off output{opacity:.45}
-.keybox{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.keybox div{display:grid}
-.keybox small{color:var(--mute);font-size:13px}
-.keybox b{font:800 22px/1.15 "Archivo Narrow"}
-.keybox .arrow{font-size:26px;color:var(--red2)}
-.coach{background:var(--bg);border-radius:12px;padding:14px;display:grid;gap:10px;border-left:4px solid var(--red)}
-.coach ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
-.rangetest{display:grid;gap:10px;background:var(--bg);border-radius:12px;padding:14px}
-.foryou{background:var(--bg);border-radius:12px;padding:12px;display:grid;gap:8px;border-left:4px solid var(--red)}
+.help{display:grid;gap:14px}
+.helpgrid{display:grid;gap:12px}
+.help article{background:var(--panel);border-radius:16px;padding:18px;font-size:18px}
+.help h3{font-size:22px;margin-bottom:6px}
+.help ol{padding-left:1.4em;margin:.4em 0}.help li{margin:.4em 0}
+.help li::marker{font-weight:800;color:var(--red2)}
+.modal{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:10}
+.mbox{background:var(--bg);color:var(--ink);border-radius:18px;padding:22px;max-width:480px;display:grid;gap:14px;font-size:18px}
+.mbox .btn{flex:1 1 180px}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;max-width:min(92vw,560px);z-index:11;box-shadow:0 6px 20px #0004}
+.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 details summary{cursor:pointer;font-weight:600;min-height:32px}
+footer{font-size:13px;color:var(--mute);padding:20px 0}
+footer a{color:inherit}
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <div class="top">
-      <h1>Ensayo<span class="dot"></span></h1>
-      <p class="sub">Karaoke con tu propia canción, cambio de tono con calidad de estudio y práctica de afinación. Gratis y sin cuenta. Para sacar la voz con la mejor calidad, la canción se procesa en un servidor gratuito y se borra al rato.</p>
-    </div>
-    <nav role="tablist">
-      <button role="tab" id="tab-song" aria-selected="true" aria-controls="v-song">Canción</button>
-      <button role="tab" id="tab-warm" aria-selected="false" aria-controls="v-warm">Calentamiento</button>
-      <button role="tab" id="tab-group" aria-selected="false" aria-controls="v-group">Mi grupo</button>
-      <button role="tab" id="tab-lib" aria-selected="false" aria-controls="v-lib">Mis canciones</button>
-      <button role="tab" id="tab-help" aria-selected="false" aria-controls="v-help">Ayuda</button>
-    </nav>
-  </div>
-</header>
-
-<main class="wrap">
-  <!-- SONG -->
+<div class="app">
+  <header class="topbar">
+    <button class="iconbtn" id="backHome" aria-label="Volver a mis canciones" hidden>‹</button>
+    <h1 id="topTitle">Ensayo<span class="dot"></span></h1>
+  </header>
+  <main>
+  <!-- CANCIONES -->
   <section id="v-song" class="view" role="tabpanel">
-    <label id="drop" class="drop" for="file">
-      <strong>Subí una canción</strong>
-      <span class="mute">MP3, WAV, M4A u OGG. Arrastrala acá o tocá para elegir.</span>
-      <span class="btn primary">Elegir archivo</span>
-      <input id="file" class="sr" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac">
-    </label>
+    <div id="home" class="view">
+      <div id="drop" class="addrow">
+        <label class="btn primary addbtn" for="file">＋ Agregar canción</label>
+        <input id="file" class="sr" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac">
+      </div>
+      <ul class="lib" id="lib"></ul>
+      <p class="note" id="storage"></p>
+    </div>
 
-    <div id="linkBar" class="linkbar" hidden><span id="linkText"></span><button class="btn small" id="linkClose">Dejar de vincular</button></div>
-    <div id="player" hidden>
-      <div class="songhead">
+    <div id="player" class="view" hidden>
+      <div id="linkBar" class="linkbar" hidden><span id="linkText"></span><button class="btn small" id="linkClose">Dejar de vincular</button></div>
+      <div class="ptop">
         <h2 id="songName">Canción</h2>
-        <span class="tag" id="keyTag">Tonalidad: analizando…</span>
-        <span class="tag" id="sepTag">Con voz original</span>
-        <span class="spacer"></span>
-        <button class="btn small" id="newSong">Otra canción</button>
+        <div class="tags"><span class="tag" id="keyTag">Tonalidad: analizando…</span><span class="tag" id="sepTag">Con voz original</span></div>
       </div>
       <div class="stage">
         <canvas id="lane" aria-label="Melodía de la voz y tu afinación"></canvas>
-        <div class="readout">
-          <div>Nota de la melodía<b id="tgtNote">—</b></div>
-          <div class="you">Tu nota<b id="youNote">—</b></div>
-        </div>
+        <div class="readout"><div>Melodía<b id="tgtNote">—</b></div><div class="you">Vos<b id="youNote">—</b></div></div>
         <div class="score" id="scoreBox" hidden>Afinación<b id="score">—</b></div>
       </div>
-      <canvas id="wave" aria-label="Forma de onda: tocá para ir a un punto, arrastrá para repetir un tramo"></canvas>
-      <div class="transport">
-        <button class="btn icon primary" id="play" aria-label="Reproducir">▶</button>
-        <button class="btn icon" id="back" aria-label="Atrás 5 segundos">−5</button>
-        <button class="btn icon" id="fwd" aria-label="Adelante 5 segundos">+5</button>
-        <span class="time" id="time">0:00 / 0:00</span>
-        <button class="btn small" id="loopBtn" aria-pressed="false">Repetir tramo</button>
-        <span class="spacer"></span>
-        <button class="btn" id="micBtn" aria-pressed="false">Ver mi afinación</button>
-        <button class="btn rec" id="recBtn">● Grabar toma</button>
+
+      <div id="sepIdle" class="sepbox">
+        <button class="btn primary" id="sepBtn">Sacar la voz</button>
+        <span class="note" id="sepNote">Separa la voz de la música para cantar encima.</span>
+        <label class="switch" id="corosOpt"><input type="checkbox" id="coros"> Separar también voz principal y coros</label>
+      </div>
+      <div id="sepRun" class="sepbox" hidden>
+        <div class="row"><span id="sepStatus">Preparando…</span><span class="spacer"></span><button class="btn small" id="sepCancel">Cancelar</button></div>
+        <div class="bar"><i id="sepBar"></i></div>
       </div>
 
       <section class="mixer" id="mixer" aria-label="Mezcla">
-        <div class="row mixhead"><h3>Mezcla</h3><span class="spacer"></span><span class="note" id="mixHint"></span></div>
-        <div id="sepIdle" class="sepidle">
-          <button class="btn primary big" id="sepBtn">Sacar la voz</button>
-          <span class="note" id="sepNote">Separa la voz de la música, para cantar encima y ver la melodía.</span>
-          <label class="switch" id="corosOpt"><input type="checkbox" id="coros"> Separar también voz principal y coros (usa más del cupo diario)</label>
-        </div>
-        <div id="sepRun" hidden>
-          <div class="row"><span id="sepStatus">Preparando…</span><span class="spacer"></span><button class="btn small" id="sepCancel">Cancelar</button></div>
-          <div class="bar"><i id="sepBar"></i></div>
-        </div>
-        <div class="strip"><button class="mute" id="mInst" aria-pressed="false" aria-label="Silenciar la música">🔊</button><label for="gInst">Música</label><input type="range" id="gInst" min="0" max="120" value="100"><output id="oInst">100</output></div>
-        <div class="strip" id="vocFader" hidden><button class="mute" id="mVoc" aria-pressed="true" aria-label="Activar la voz">🔇</button><label for="gVoc">Voz</label><input type="range" id="gVoc" min="0" max="120" value="100"><output id="oVoc">100</output></div>
-        <div class="strip" id="backFader" hidden><button class="mute" id="mBack" aria-pressed="false" aria-label="Silenciar los coros">🔊</button><label for="gBack">Coros</label><input type="range" id="gBack" min="0" max="120" value="100"><output id="oBack">100</output></div>
-        <p class="note" id="vocHelp" hidden>Tocá el parlante para silenciar o activar cada parte. Con la voz silenciada queda la pista de karaoke.</p>
-        <p class="note" id="devNote"></p>
+        <div class="strip" id="vocFader" hidden><button class="mute" id="mVoc" aria-pressed="true" aria-label="Activar la voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input type="range" id="gVoc" min="0" max="120" value="100" aria-label="Volumen de la voz"><output id="oVoc">100</output></div>
+        <div class="strip" id="backFader" hidden><button class="mute" id="mBack" aria-pressed="false" aria-label="Silenciar los coros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg></button><input type="range" id="gBack" min="0" max="120" value="100" aria-label="Volumen de los coros"><output id="oBack">100</output></div>
+        <div class="strip"><button class="mute" id="mInst" aria-pressed="false" aria-label="Silenciar la música"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button><input type="range" id="gInst" min="0" max="120" value="100" aria-label="Volumen de la música"><output id="oInst">100</output></div>
+        <p class="note" id="vocHelp" hidden>Tocá el micrófono o la nota musical para silenciar o activar cada parte.</p>
+        <span class="note" id="mixHint" hidden></span>
       </section>
 
-      <div class="grid">
-        <div class="card">
-          <h3>Tono y velocidad</h3>
-          <div class="stepper">
-            <button class="btn icon" id="stDown" aria-label="Bajar medio tono">−</button>
-            <output id="stOut">0</output>
-            <button class="btn icon" id="stUp" aria-label="Subir medio tono">+</button>
-            <span class="note">semitonos</span>
-          </div>
-          <div class="keybox"><div><small>Original</small><b id="keyFrom">—</b></div><span class="arrow">→</span><div><small>Ahora</small><b id="keyTo">—</b></div></div>
-          <p class="keyline" id="keyLine"></p>
-          <div class="row"><button class="btn" id="suggestBtn">Sugerime un tono</button></div>
-          <p class="keyline" id="suggestOut" hidden></p>
-          <div class="fader"><label for="speed">Velocidad</label><input type="range" id="speed" min="50" max="125" step="5" value="100"><output id="oSpeed">100%</output></div>
-          <label class="switch"><input type="checkbox" id="formants" checked> Conservar el timbre al cambiar de tono (evita que la voz suene deformada; dejalo activado)</label>
-          <div id="rbRun" hidden><div class="row"><span id="rbStatus">Procesando…</span></div><div class="bar"><i id="rbBar"></i></div></div>
-          <div class="row"><button class="btn small" id="dlTrack">Descargar pista (MP3)</button><span class="note" id="dlNote"></span></div>
-        </div>
-
-        <div class="card">
-          <h3>Tus tomas</h3>
-          <p class="note" id="recHelp">Con auriculares la toma queda limpia. Tocá Grabar: arranca la pista desde donde estás (o desde el tramo que repetís) y grabás encima.</p>
-          <ul class="takes" id="takes"></ul>
-          <div id="coach" class="coach" hidden></div>
-          <details>
-            <summary>Ajuste de sincronía</summary>
-            <div class="fader"><label for="lat">Corrimiento</label><input type="range" id="lat" min="-200" max="300" step="5" value="0"><output id="oLat">0 ms</output></div>
-            <p class="note">Si tu voz suena adelantada, subilo; si suena atrasada, bajalo. Ya descuento la demora que informa tu dispositivo.</p>
-          </details>
-        </div>
+      <div class="seek">
+        <canvas id="wave" aria-label="Tocá para ir a ese momento"></canvas>
+        <div class="times"><span id="time">0:00</span><span id="timeLeft"></span></div>
       </div>
+      <div class="transport">
+        <button class="recbtn" id="recBtn"><i></i><span id="recLabel">Grabar</span></button>
+        <button class="skip" id="back" aria-label="Atrás 5 segundos">−5</button>
+        <button class="play" id="play" aria-label="Reproducir">▶</button>
+        <button class="skip" id="fwd" aria-label="Adelante 5 segundos">+5</button>
+        <button class="tonebtn" id="toneBtn" aria-label="Tono de la canción"><small>Tono</small><b id="toneShort">—</b></button>
+      </div>
+      <div class="tools">
+        <button class="btn" id="micBtn" aria-pressed="false">Afinación</button>
+        <button class="btn" id="takesBtn">Mis tomas</button>
+        <button class="btn" id="dlTrack">Descargar</button>
+      </div>
+      <p class="note" id="dlNote"></p>
+      <p class="note" id="devNote"></p>
+      <button id="loopBtn" hidden></button><button id="newSong" hidden></button>
     </div>
   </section>
 
-  <!-- WARMUP -->
+  <!-- CALENTAR -->
   <section id="v-warm" class="view" role="tabpanel" hidden>
-    <div class="wu">
-      <div class="card">
-        <h3>Tu registro</h3>
-        <p class="note" id="rangeNote">Elegí un tipo de voz o, mejor, medí tu registro: cantás tu nota más grave y la más aguda cómodas.</p>
-        <div class="row"><button class="btn primary" id="rangeBtn">Medir mi registro</button></div>
-        <div class="rangetest" id="rangeTest" hidden>
-          <p id="rangeStep" class="lead"></p>
-          <div class="big" id="rangeNow">—</div>
-          <div class="bar"><i id="rangeBar"></i></div>
-          <div class="row"><button class="btn" id="rangeCancel">Cancelar</button></div>
-        </div>
-        <div class="row">
-          <select id="voice" aria-label="Tipo de voz">
-            <option value="medido" id="optMedido" hidden>Mi registro medido</option>
-            <option value="soprano">Soprano (Do4 a La5)</option>
-            <option value="mezzo" selected>Mezzo (La3 a Fa5)</option>
-            <option value="contralto">Contralto (Fa3 a Re5)</option>
-            <option value="tenor">Tenor (Do3 a La4)</option>
-            <option value="baritono">Barítono (La2 a Fa4)</option>
-          </select>
-        </div>
-        <div class="fader"><label for="wTempo">Tempo</label><input type="range" id="wTempo" min="60" max="140" step="5" value="92"><output id="oTempo">92</output></div>
-        <div class="foryou" id="forYou" hidden></div>
-        <div class="ex" id="exList"></div>
-        <button class="btn" id="routine">Rutina completa (los 6 seguidos)</button>
-      </div>
-      <div class="wustage">
-        <div class="row"><h2 id="exName">Elegí un ejercicio</h2><span class="spacer"></span><button class="btn" id="wMic" aria-pressed="false">Ver mi afinación</button></div>
-        <p id="exTip" class="mute">Cada ejercicio sube de a medio tono dentro de tu registro y después baja. Escuchás el acorde, y después cantás.</p>
-        <div class="row" style="align-items:end;gap:28px">
-          <div class="big" id="wTarget">—<small> nota</small></div>
-          <div class="big" id="wYou" style="color:var(--red2)">—<small> vos</small></div>
-        </div>
-        <canvas id="kbd" aria-label="Teclado con la nota a cantar"></canvas>
-        <div class="row"><button class="btn primary" id="wStart">Empezar</button><span class="note" id="wStatus"></span></div>
-      </div>
+    <div class="seg" role="tablist">
+      <button id="wsEx" role="tab" aria-selected="true">Ejercicios</button>
+      <button id="wsVid" role="tab" aria-selected="false">Videos</button>
+      <button id="wsVoice" role="tab" aria-selected="false">Mi voz</button>
     </div>
-    <section class="routines">
-      <div class="row"><h2>Rutinas de vocalización en video</h2><span class="spacer"></span><a class="btn small" href="https://www.youtube.com/@pilinoseda" target="_blank" rel="noopener">Canal de Pili Noseda</a></div>
-      <p class="note">Videos de YouTube para vocalizar con una profe. Si sos parte de un grupo, los que agregues los ven todas.</p>
+    <div class="pane" id="wpEx">
+      <div class="foryou" id="forYou" hidden></div>
+      <div class="card">
+        <div class="row"><h2 id="exName">Elegí un ejercicio</h2></div>
+        <p id="exTip" class="note"></p>
+        <div class="row" style="align-items:end;gap:24px"><div class="big" id="wTarget">—<small> nota</small></div><div class="big" id="wYou" style="color:var(--red2)">—<small> vos</small></div></div>
+        <canvas id="kbd" aria-label="Teclado con la nota a cantar"></canvas>
+        <div class="row"><button class="btn primary" id="wStart">Empezar</button><button class="btn" id="wMic" aria-pressed="false">Ver mi afinación</button></div>
+        <p class="note" id="wStatus"></p>
+        <p class="note" id="wVoiceLine"></p>
+      </div>
+      <div class="ex" id="exList"></div>
+      <button class="btn" id="routine">Rutina completa (los 6 seguidos)</button>
+      <div class="fader row"><label for="wTempo">Tempo</label><input type="range" id="wTempo" min="60" max="140" step="5" value="92" style="flex:1"><output id="oTempo">92</output></div>
+    </div>
+    <div class="pane" id="wpVid" hidden>
+      <div class="row"><h2>Rutinas en video</h2><span class="spacer"></span><a class="btn small" href="https://www.youtube.com/@pilinoseda" target="_blank" rel="noopener">Canal de Pili Noseda</a></div>
       <div class="row" id="vidFilter"></div>
       <div class="vids" id="vids"></div>
       <form class="card" id="vidForm">
         <h3>Agregar un video</h3>
         <input id="vfUrl" class="gin" inputmode="url" placeholder="Pegá el link de YouTube" aria-label="Link de YouTube">
-        <input id="vfTitle" class="gin" maxlength="120" placeholder="Nombre (por ejemplo: Antes de un show, 10 minutos)" aria-label="Nombre del video">
+        <input id="vfTitle" class="gin" maxlength="120" placeholder="Nombre (por ejemplo: Antes de un show)" aria-label="Nombre del video">
         <select id="vfKind" aria-label="Tipo de rutina"><option value="preshow">Antes de cantar o de un show</option><option value="especifica">Específica</option><option value="general" selected>General</option></select>
         <button class="btn primary">Agregar</button>
       </form>
-    </section>
-
+    </div>
+    <div class="pane" id="wpVoice" hidden>
+      <div class="card voicecard">
+        <small>Tu tipo de voz</small>
+        <div class="voicetype" id="voiceType">Sin medir</div>
+        <p class="note" id="rangeNote">Medí tu registro: cantás tu nota más grave y la más aguda cómodas. Tarda un minuto.</p>
+        <button class="btn primary" id="rangeBtn">Medir mi registro</button>
+        <div class="rangetest" id="rangeTest" hidden>
+          <p id="rangeStep" class="lead"></p>
+          <div class="big" id="rangeNow">—</div>
+          <div class="bar"><i id="rangeBar"></i></div>
+          <button class="btn" id="rangeCancel">Cancelar</button>
+        </div>
+      </div>
+      <div class="card">
+        <label for="voice">O elegí tu tipo de voz a mano</label>
+        <select id="voice">
+          <option value="soprano">Soprano (Do4 a La5)</option>
+          <option value="mezzo" selected>Mezzo (La3 a Fa5)</option>
+          <option value="contralto">Contralto (Fa3 a Re5)</option>
+          <option value="tenor">Tenor (Do3 a La4)</option>
+          <option value="baritono">Barítono (La2 a Fa4)</option>
+          <option value="bajo">Bajo (Mi2 a Do4)</option>
+        </select>
+      </div>
+    </div>
   </section>
 
-
-  <!-- GROUP -->
   <section id="v-group" class="view" role="tabpanel" hidden>
     <div id="gOff" class="card">
       <h2>Mi grupo</h2>
@@ -365,79 +348,86 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
       <div id="gSongs" class="gsongs"></div>
     </div>
   </section>
-  <!-- LIBRARY -->
-  <section id="v-lib" class="view" role="tabpanel" hidden>
-    <div class="row" style="margin-bottom:12px"><h2>Mis canciones</h2><span class="spacer"></span><span class="note" id="storage"></span></div>
-    <p class="note">Se guardan en este navegador, con la voz ya separada, para abrirlas al toque la próxima vez.</p>
-    <ul class="lib" id="lib"></ul>
-  </section>
 
-  <!-- HELP -->
   <section id="v-help" class="view help" role="tabpanel" hidden>
     <h2>Cómo usar Ensayo</h2>
-    <p class="lead">Es gratis, no hace falta cuenta y no instala nada. Funciona en el navegador del celular o de la compu.</p>
-
+    <p class="lead">Es gratis, no hace falta cuenta y no instala nada.</p>
     <div class="helpgrid">
-      <article>
-        <h3>Ponerla en la pantalla del iPhone</h3>
-        <ol>
-          <li>Abrí el link de Ensayo en <b>Safari</b> (la brújula azul).</li>
-          <li>Tocá el botón <b>Compartir</b>: el cuadrado con una flecha hacia arriba, abajo en el medio.</li>
-          <li>Bajá un poco y tocá <b>Agregar a inicio</b>.</li>
-          <li>Tocá <b>Agregar</b>, arriba a la derecha.</li>
-        </ol>
-        <p>Listo: queda un ícono rojo de Ensayo junto a tus otras apps.</p>
-      </article>
-      <article>
-        <h3>Ponerla en la pantalla de un Android</h3>
-        <ol>
-          <li>Abrí el link de Ensayo en <b>Chrome</b>.</li>
-          <li>Tocá los <b>tres puntitos</b> de arriba a la derecha.</li>
-          <li>Tocá <b>Agregar a la pantalla principal</b> (en algunos dice <b>Instalar app</b>).</li>
-          <li>Tocá <b>Agregar</b> o <b>Instalar</b>.</li>
-        </ol>
-        <p>Listo: queda el ícono de Ensayo en tu pantalla.</p>
-      </article>
-      <article>
-        <h3>Subir una canción</h3>
-        <ol>
-          <li>Tocá <b>Elegir archivo</b>.</li>
-          <li>En iPhone tocá <b>Explorar</b> o <b>Archivos</b>; en Android, <b>Archivos</b> o <b>Descargas</b>.</li>
-          <li>Elegí la canción (un archivo MP3 o parecido).</li>
-        </ol>
-        <p>Si la canción te llegó por WhatsApp: abrila, tocá Compartir y elegí <b>Guardar en Archivos</b> (iPhone) o <b>Descargar</b> (Android). Después buscala desde el paso 2.</p>
-      </article>
-      <article>
-        <h3>Cantar</h3>
-        <ol>
-          <li>Tocá <b>Sacar la voz</b> para dejar solo la música. Suele tardar alrededor de un minuto. Cada persona puede hacer unas 2 canciones por día con la mejor calidad; después la app te ofrece esperar o seguir con una versión más simple.</li>
-          <li>Con <b>+</b> y <b>−</b> subís o bajás el tono, o tocá <b>Sugerime un tono</b> (antes medí tu registro en Calentamiento).</li>
-          <li>En <b>Mezcla</b>, tocá el parlante de <b>Voz</b> o de <b>Música</b> para silenciar o escuchar cada una.</li>
-          <li>Tocá <b>▶</b> para escuchar, o <b>Grabar toma</b> para grabarte cantando encima. Con auriculares sale mejor. Después tocá <b>Devolución</b> en tu toma para ver consejos.</li>
-        </ol>
-        <p>La línea gris es la melodía. Si activás <b>Ver mi afinación</b>, tu voz aparece en verde cuando estás afinada y en rojo cuando no.</p>
-      </article>
+      <article><h3>Agregar una canción</h3><ol>
+        <li>En <b>Canciones</b>, tocá <b>Agregar canción</b>.</li>
+        <li>Elegí el archivo de música (MP3 o parecido). En iPhone, buscalo en <b>Archivos</b>; en Android, en <b>Archivos</b> o <b>Descargas</b>.</li>
+        <li>Si te llegó por WhatsApp: abrilo, tocá Compartir y elegí <b>Guardar en Archivos</b> (iPhone) o <b>Descargar</b> (Android).</li>
+      </ol></article>
+      <article><h3>Cantar</h3><ol>
+        <li>Tocá <b>Sacar la voz</b>. Tarda alrededor de un minuto.</li>
+        <li>Tocá el <b>micrófono</b> para escuchar o silenciar la voz, y la <b>nota musical</b> para la música.</li>
+        <li>Abajo a la derecha, el botón de <b>Tono</b> sube o baja la canción. Ahí también está <b>Sugerime un tono</b> y <b>Probar cantando</b>.</li>
+        <li>Tocá <b>Grabar</b> para grabarte encima. En <b>Mis tomas</b> está la <b>Devolución</b> con consejos.</li>
+      </ol></article>
+      <article><h3>Calentar y medir tu voz</h3><ol>
+        <li>En <b>Calentar</b>, pestaña <b>Mi voz</b>, tocá <b>Medir mi registro</b>: cantás tu nota más grave y la más aguda cómodas.</li>
+        <li>La app te dice a qué tipo de voz te parecés y arma los ejercicios dentro de tu registro.</li>
+        <li>En <b>Videos</b> están las rutinas de Pili Noseda.</li>
+      </ol></article>
+      <article><h3>Ponerla en la pantalla del celular</h3><ol>
+        <li><b>iPhone:</b> abrí el link en <b>Safari</b>, tocá <b>Compartir</b> (cuadrado con flecha) y después <b>Agregar a inicio</b>.</li>
+        <li><b>Android:</b> abrí el link en <b>Chrome</b>, tocá los <b>tres puntitos</b> y después <b>Agregar a la pantalla principal</b>.</li>
+      </ol></article>
+      <article><h3>Sumarte al grupo</h3><ol>
+        <li>Abrí el link de invitación que te mandaron.</li>
+        <li>Escribí tu nombre y tocá <b>Unirme</b>.</li>
+        <li>En cada tema, <b>Practicar</b> abre tu archivo; tus tomas se comparten con <b>Al grupo</b>.</li>
+      </ol></article>
     </div>
-    <div class="helpgrid">
-      <article>
-        <h3>Sumarte al grupo</h3>
-        <ol>
-          <li>Abrí el link de invitación que te mandaron por WhatsApp.</li>
-          <li>Escribí tu nombre y tocá <b>Unirme</b>. El código ya aparece escrito.</li>
-          <li>Para practicar un tema, tocá <b>Practicar</b> y subí tu archivo de esa canción.</li>
-          <li>Después de grabarte, tocá <b>Al grupo</b> en tu toma para que las demás la escuchen y comenten.</li>
-        </ol>
-      </article>
-    </div>
-    <p class="note">La primera vez el navegador te va a pedir permiso para usar el micrófono: tocá <b>Permitir</b>. Si en el iPhone no se escucha nada, revisá que el botón de silencio del costado no esté activado y subí el volumen.</p>
+    <p class="note">La primera vez el navegador pide permiso para usar el micrófono: tocá <b>Permitir</b>. Si en el iPhone no se escucha, revisá el botón de silencio del costado.</p>
   </section>
-</main>
+  <footer>Ensayo es gratis. El cambio de tono, la grabación y los calentamientos se hacen en tu dispositivo. Para sacar la voz usa un servidor gratuito en Hugging Face (modelo Mel-Band RoFormer, MIT); si no está disponible, la saca en tu dispositivo. Detalles en <a href="LICENSES.txt">LICENSES.txt</a>.</footer>
+  </main>
+</div>
 
-<footer>
-  <div class="wrap">
-    <p>Ensayo es gratis. El cambio de tono, la grabación y los calentamientos se hacen en tu dispositivo. Para sacar la voz usa un servidor gratuito en Hugging Face con el modelo Mel-Band RoFormer (MIT); si no está disponible, la saca en tu dispositivo con <a href="https://github.com/facebookresearch/demucs">Demucs v4</a> (Meta; modelo para uso personal y de investigación) portado por <a href="https://github.com/bakkot/demucs-js">demucs-js</a> sobre <a href="https://onnxruntime.ai">ONNX Runtime</a>. Cambio de tono con <a href="https://breakfastquay.com/rubberband/">Rubber Band Library</a> (GPL). MP3 con <a href="https://github.com/zhuker/lamejs">lamejs</a> (LGPL). Detalles en <a href="LICENSES.txt">LICENSES.txt</a>.</p>
+<nav class="bottom" role="tablist" aria-label="Secciones"><div class="in">
+  <button role="tab" id="tab-song" aria-selected="true" aria-controls="v-song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M4 12h16M4 18h12"/></svg>Canciones</button>
+  <button role="tab" id="tab-warm" aria-selected="false" aria-controls="v-warm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h3l2-6 4 12 3-9 2 3h4"/></svg>Calentar</button>
+  <button role="tab" id="tab-group" aria-selected="false" aria-controls="v-group"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>Grupo</button>
+  <button role="tab" id="tab-help" aria-selected="false" aria-controls="v-help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/></svg>Ayuda</button>
+</div></nav>
+
+<!-- TONE SHEET -->
+<div class="sheetbg" id="toneSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="toneTitle">
+    <div class="grab"></div>
+    <h2 id="toneTitle">Tono de la canción</h2>
+    <div class="keycircle" id="keyTo">—</div>
+    <p class="keysub" id="keyLine"></p>
+    <div class="ticks"><button class="iconbtn" id="stDown" aria-label="Bajar medio tono">−</button><div class="scale" id="scale"></div><button class="iconbtn" id="stUp" aria-label="Subir medio tono">+</button></div>
+    <div class="row" style="justify-content:center"><output id="stOut" hidden>0</output><button class="btn small" id="stReset">Volver al original</button><span class="note">Original: <b id="keyFrom">—</b></span></div>
+    <div class="suggest">
+      <b>¿En qué tono me conviene?</b>
+      <p class="note" id="suggestOut">Te sugiero un tono según tu registro. Después lo probás cantando y la app lo ajusta.</p>
+      <div class="row"><button class="btn primary" id="suggestBtn">Sugerime un tono</button><button class="btn" id="tryBtn">Probar cantando</button></div>
+    </div>
+    <div id="rbRun" hidden><div class="row"><span id="rbStatus">Procesando…</span></div><div class="bar"><i id="rbBar"></i></div></div>
+    <details><summary>Más opciones</summary>
+      <div class="row"><label for="speed">Velocidad</label><input type="range" id="speed" min="50" max="125" step="5" value="100" style="flex:1"><output id="oSpeed">100%</output></div>
+      <label class="switch"><input type="checkbox" id="formants" checked> Conservar el timbre (evita que la voz suene deformada)</label>
+      <div class="row"><label for="lat">Sincronía de la grabación</label><input type="range" id="lat" min="-200" max="300" step="5" value="0" style="flex:1"><output id="oLat">0 ms</output></div>
+    </details>
+    <button class="btn" data-close>Listo</button>
   </div>
-</footer>
+</div>
+
+<!-- TAKES SHEET -->
+<div class="sheetbg" id="takesSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="takesTitle">
+    <div class="grab"></div>
+    <h2 id="takesTitle">Mis tomas</h2>
+    <p class="note" id="recHelp">Con auriculares la toma queda limpia. Después de grabar, tocá Devolución para ver consejos.</p>
+    <div id="coach" class="coach" hidden></div>
+    <ul class="takes" id="takes"></ul>
+    <button class="btn" data-close>Cerrar</button>
+  </div>
+</div>
+
 <div class="modal" id="choice" hidden role="dialog" aria-modal="true" aria-labelledby="chTitle">
   <div class="mbox">
     <h2 id="chTitle"></h2>
