@@ -136,6 +136,22 @@ textarea.gin{min-height:90px}
 .vid .info{padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .vid .info b{flex:1 1 160px}
 select{min-height:50px;font-size:17px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
+.mixer{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:12px;margin-bottom:14px}
+.sepidle{display:grid;gap:8px;justify-items:start}
+.btn.big{min-height:60px;font-size:20px;padding:0 28px}
+.strip{display:grid;grid-template-columns:56px 6em minmax(0,1fr) 3em;gap:10px;align-items:center;font-weight:700;font-size:17px}
+.mute{width:56px;height:50px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:22px;cursor:pointer}
+.mute[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.strip.off label,.strip.off output{opacity:.45}
+.keybox{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.keybox div{display:grid}
+.keybox small{color:var(--mute);font-size:13px}
+.keybox b{font:800 22px/1.15 "Archivo Narrow"}
+.keybox .arrow{font-size:26px;color:var(--red2)}
+.coach{background:var(--bg);border-radius:12px;padding:14px;display:grid;gap:10px;border-left:4px solid var(--red)}
+.coach ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
+.rangetest{display:grid;gap:10px;background:var(--bg);border-radius:12px;padding:14px}
+.foryou{background:var(--bg);border-radius:12px;padding:12px;display:grid;gap:8px;border-left:4px solid var(--red)}
 details summary{cursor:pointer;font-weight:600;min-height:32px}
 </style>
 </head>
@@ -195,25 +211,25 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
         <button class="btn rec" id="recBtn">● Grabar toma</button>
       </div>
 
-      <div class="grid">
-        <div class="card">
-          <h3>Voz y pista</h3>
-          <div id="sepIdle" class="row">
-            <button class="btn primary" id="sepBtn">Sacar la voz</button>
-            <span class="note" id="sepNote">Deja la pista de karaoke y la melodía para guiarte.</span>
-          </div>
-          <div id="sepRun" hidden>
-            <div class="row"><span id="sepStatus">Preparando…</span><span class="spacer"></span><button class="btn small" id="sepCancel">Cancelar</button></div>
-            <div class="bar"><i id="sepBar"></i></div>
-          </div>
-          <div class="fader"><label for="gInst">Pista</label><input type="range" id="gInst" min="0" max="120" value="100"><output id="oInst">100</output></div>
-          <div class="fader" id="vocFader" hidden><label for="gVoc">Voz guía</label><input type="range" id="gVoc" min="0" max="120" value="0"><output id="oVoc">0</output></div>
-          <div class="fader" id="backFader" hidden><label for="gBack">Coros</label><input type="range" id="gBack" min="0" max="120" value="100"><output id="oBack">100</output></div>
+      <section class="mixer" id="mixer" aria-label="Mezcla">
+        <div class="row mixhead"><h3>Mezcla</h3><span class="spacer"></span><span class="note" id="mixHint"></span></div>
+        <div id="sepIdle" class="sepidle">
+          <button class="btn primary big" id="sepBtn">Sacar la voz</button>
+          <span class="note" id="sepNote">Separa la voz de la música, para cantar encima y ver la melodía.</span>
           <label class="switch" id="corosOpt"><input type="checkbox" id="coros"> Separar también voz principal y coros (usa más del cupo diario)</label>
-          <p class="note" id="vocHelp" hidden>Voz guía en 0 es karaoke puro. Subila un poco para aprender la melodía.</p>
-          <p class="note" id="devNote"></p>
         </div>
+        <div id="sepRun" hidden>
+          <div class="row"><span id="sepStatus">Preparando…</span><span class="spacer"></span><button class="btn small" id="sepCancel">Cancelar</button></div>
+          <div class="bar"><i id="sepBar"></i></div>
+        </div>
+        <div class="strip"><button class="mute" id="mInst" aria-pressed="false" aria-label="Silenciar la música">🔊</button><label for="gInst">Música</label><input type="range" id="gInst" min="0" max="120" value="100"><output id="oInst">100</output></div>
+        <div class="strip" id="vocFader" hidden><button class="mute" id="mVoc" aria-pressed="true" aria-label="Activar la voz">🔇</button><label for="gVoc">Voz</label><input type="range" id="gVoc" min="0" max="120" value="100"><output id="oVoc">100</output></div>
+        <div class="strip" id="backFader" hidden><button class="mute" id="mBack" aria-pressed="false" aria-label="Silenciar los coros">🔊</button><label for="gBack">Coros</label><input type="range" id="gBack" min="0" max="120" value="100"><output id="oBack">100</output></div>
+        <p class="note" id="vocHelp" hidden>Tocá el parlante para silenciar o activar cada parte. Con la voz silenciada queda la pista de karaoke.</p>
+        <p class="note" id="devNote"></p>
+      </section>
 
+      <div class="grid">
         <div class="card">
           <h3>Tono y velocidad</h3>
           <div class="stepper">
@@ -222,9 +238,12 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
             <button class="btn icon" id="stUp" aria-label="Subir medio tono">+</button>
             <span class="note">semitonos</span>
           </div>
+          <div class="keybox"><div><small>Original</small><b id="keyFrom">—</b></div><span class="arrow">→</span><div><small>Ahora</small><b id="keyTo">—</b></div></div>
           <p class="keyline" id="keyLine"></p>
+          <div class="row"><button class="btn" id="suggestBtn">Sugerime un tono</button></div>
+          <p class="keyline" id="suggestOut" hidden></p>
           <div class="fader"><label for="speed">Velocidad</label><input type="range" id="speed" min="50" max="125" step="5" value="100"><output id="oSpeed">100%</output></div>
-          <label class="switch"><input type="checkbox" id="formants" checked> Conservar el timbre al cambiar de tono</label>
+          <label class="switch"><input type="checkbox" id="formants" checked> Conservar el timbre al cambiar de tono (evita que la voz suene deformada; dejalo activado)</label>
           <div id="rbRun" hidden><div class="row"><span id="rbStatus">Procesando…</span></div><div class="bar"><i id="rbBar"></i></div></div>
           <div class="row"><button class="btn small" id="dlTrack">Descargar pista (MP3)</button><span class="note" id="dlNote"></span></div>
         </div>
@@ -233,6 +252,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
           <h3>Tus tomas</h3>
           <p class="note" id="recHelp">Con auriculares la toma queda limpia. Tocá Grabar: arranca la pista desde donde estás (o desde el tramo que repetís) y grabás encima.</p>
           <ul class="takes" id="takes"></ul>
+          <div id="coach" class="coach" hidden></div>
           <details>
             <summary>Ajuste de sincronía</summary>
             <div class="fader"><label for="lat">Corrimiento</label><input type="range" id="lat" min="-200" max="300" step="5" value="0"><output id="oLat">0 ms</output></div>
@@ -248,8 +268,17 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
     <div class="wu">
       <div class="card">
         <h3>Tu registro</h3>
+        <p class="note" id="rangeNote">Elegí un tipo de voz o, mejor, medí tu registro: cantás tu nota más grave y la más aguda cómodas.</p>
+        <div class="row"><button class="btn primary" id="rangeBtn">Medir mi registro</button></div>
+        <div class="rangetest" id="rangeTest" hidden>
+          <p id="rangeStep" class="lead"></p>
+          <div class="big" id="rangeNow">—</div>
+          <div class="bar"><i id="rangeBar"></i></div>
+          <div class="row"><button class="btn" id="rangeCancel">Cancelar</button></div>
+        </div>
         <div class="row">
           <select id="voice" aria-label="Tipo de voz">
+            <option value="medido" id="optMedido" hidden>Mi registro medido</option>
             <option value="soprano">Soprano (Do4 a La5)</option>
             <option value="mezzo" selected>Mezzo (La3 a Fa5)</option>
             <option value="contralto">Contralto (Fa3 a Re5)</option>
@@ -258,6 +287,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
           </select>
         </div>
         <div class="fader"><label for="wTempo">Tempo</label><input type="range" id="wTempo" min="60" max="140" step="5" value="92"><output id="oTempo">92</output></div>
+        <div class="foryou" id="forYou" hidden></div>
         <div class="ex" id="exList"></div>
         <button class="btn" id="routine">Rutina completa (los 6 seguidos)</button>
       </div>
@@ -381,8 +411,9 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
         <h3>Cantar</h3>
         <ol>
           <li>Tocá <b>Sacar la voz</b> para dejar solo la música. Suele tardar alrededor de un minuto. Cada persona puede hacer unas 2 canciones por día con la mejor calidad; después la app te ofrece esperar o seguir con una versión más simple.</li>
-          <li>Con <b>+</b> y <b>−</b> subís o bajás el tono hasta que te quede cómodo.</li>
-          <li>Tocá <b>▶</b> para escuchar, o <b>Grabar toma</b> para grabarte cantando encima. Con auriculares sale mejor.</li>
+          <li>Con <b>+</b> y <b>−</b> subís o bajás el tono, o tocá <b>Sugerime un tono</b> (antes medí tu registro en Calentamiento).</li>
+          <li>En <b>Mezcla</b>, tocá el parlante de <b>Voz</b> o de <b>Música</b> para silenciar o escuchar cada una.</li>
+          <li>Tocá <b>▶</b> para escuchar, o <b>Grabar toma</b> para grabarte cantando encima. Con auriculares sale mejor. Después tocá <b>Devolución</b> en tu toma para ver consejos.</li>
         </ol>
         <p>La línea gris es la melodía. Si activás <b>Ver mi afinación</b>, tu voz aparece en verde cuando estás afinada y en rojo cuando no.</p>
       </article>

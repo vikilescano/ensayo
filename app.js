@@ -1,6 +1,7 @@
 // Ensayo: karaoke, cambio de tono y práctica de canto. Todo corre en el navegador.
 import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16 } from './audio-utils.js';
 import { SERVER_SPACE } from './config.js';
+import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -18,7 +19,7 @@ const tabs = [['tab-song', 'v-song'], ['tab-warm', 'v-warm'], ['tab-group', 'v-g
 function showTab(id) {
   for (const [t, v] of tabs) { const on = t === id; const tb = $(t); if (!tb) continue; tb.setAttribute('aria-selected', on); $(v).hidden = !on; }
   if (id === 'tab-lib') renderLibrary();
-  if (id === 'tab-warm') { requestAnimationFrame(drawKbd); renderVideos(); }
+  if (id === 'tab-warm') { requestAnimationFrame(drawKbd); renderVideos(); renderForYou(); }
   if (id === 'tab-group') window.EnsayoGroup?.refresh?.();
   try { if (!/unirme=/.test(location.hash)) history.replaceState(null, '', id === 'tab-song' ? location.pathname : '#' + id.slice(4)); } catch {}
 }
@@ -110,12 +111,24 @@ const S = {
 
 // ---------- player ----------
 const P = { playing: false, srcs: [], gInst: null, gVoc: null, gBack: null, startCtx: 0, startBuf: 0, loop: false, A: 0, B: 0, pos: 0, onEnd: null };
+const MUTE = { inst: false, voc: true, back: false };
+function syncMute() {
+  for (const [k, id, row, name] of [['inst', 'mInst', 'gInst', 'la música'], ['voc', 'mVoc', 'vocFader', 'la voz'], ['back', 'mBack', 'backFader', 'los coros']]) {
+    const b = $(id); b.setAttribute('aria-pressed', MUTE[k]); b.textContent = MUTE[k] ? '🔇' : '🔊';
+    b.setAttribute('aria-label', (MUTE[k] ? 'Activar ' : 'Silenciar ') + name);
+    b.closest('.strip').classList.toggle('off', MUTE[k]);
+  }
+  const hint = !S.voc ? '' : MUTE.voc && !MUTE.inst ? 'Karaoke: solo música' : !MUTE.voc && MUTE.inst ? 'Solo la voz' : MUTE.voc && MUTE.inst ? 'Todo silenciado' : 'Voz y música';
+  $('mixHint').textContent = hint;
+  if (P.gInst) gains();
+}
+for (const [k, id] of [['inst', 'mInst'], ['voc', 'mVoc'], ['back', 'mBack']]) $(id).onclick = () => { MUTE[k] = !MUTE[k]; syncMute(); };
 function gains() {
   audio();
   if (!P.gInst) { P.gInst = ctx.createGain(); P.gVoc = ctx.createGain(); P.gBack = ctx.createGain(); P.gInst.connect(master); P.gVoc.connect(master); P.gBack.connect(master); }
-  P.gInst.gain.value = $('gInst').value / 100;
-  P.gVoc.gain.value = S.bufVoc ? $('gVoc').value / 100 : 0;
-  P.gBack.gain.value = S.bufBack ? $('gBack').value / 100 : 0;
+  P.gInst.gain.value = MUTE.inst ? 0 : $('gInst').value / 100;
+  P.gVoc.gain.value = S.bufVoc && !MUTE.voc ? $('gVoc').value / 100 : 0;
+  P.gBack.gain.value = S.bufBack && !MUTE.back ? $('gBack').value / 100 : 0;
 }
 function songPos() {
   if (!P.playing) return P.pos;
@@ -256,19 +269,31 @@ function updateSepUI() {
   $('sepIdle').hidden = (has && !canImprove) || SEP.running; $('sepRun').hidden = !SEP.running;
   $('sepBtn').textContent = canImprove ? 'Mejorar la separación' : 'Sacar la voz';
   $('sepNote').textContent = canImprove ? 'Con el servidor o en una compu queda con mejor calidad.' : 'Deja la pista de karaoke y la melodía para guiarte.';
-  if (has) { $('gInst').previousElementSibling.textContent = 'Pista'; }
-  else $('gInst').previousElementSibling.textContent = 'Canción';
+  $('gInst').previousElementSibling.textContent = has ? 'Música' : 'Canción';
+  syncMute();
 }
+const flatKey = (pc, mode) => mode === 'major' ? [5, 10, 3, 8, 1].includes(pc) : [2, 7, 0, 5, 10].includes(pc);
 function updateKeyUI() {
-  if (!S.key) { $('keyTag').textContent = 'Tonalidad: analizando…'; $('keyLine').textContent = ''; return; }
-  const flats = S.key.mode === 'major' ? [5, 10, 3, 8, 1].includes(S.key.pc) : [2, 7, 0, 5, 10].includes(S.key.pc);
-  $('keyTag').textContent = 'Tonalidad: ' + keyName(S.key.pc, S.key.mode, flats);
-  if (S.semis) {
-    const np = (S.key.pc + S.semis + 120) % 12;
-    const nflats = S.key.mode === 'major' ? [5, 10, 3, 8, 1].includes(np) : [2, 7, 0, 5, 10].includes(np);
-    $('keyLine').textContent = `Queda en ${keyName(np, S.key.mode, nflats)}.`;
-  } else $('keyLine').textContent = 'Tono original. Cada paso es medio tono.';
+  if (!S.key) { $('keyTag').textContent = 'Tonalidad: analizando…'; $('keyLine').textContent = ''; $('keyFrom').textContent = $('keyTo').textContent = '…'; return; }
+  const from = keyName(S.key.pc, S.key.mode, flatKey(S.key.pc, S.key.mode));
+  const np = (S.key.pc + S.semis + 120) % 12, to = keyName(np, S.key.mode, flatKey(np, S.key.mode));
+  $('keyFrom').textContent = from; $('keyTo').textContent = to;
+  $('keyTag').textContent = S.semis ? `Tonalidad: ${from.split(' (')[0]} → ${to.split(' (')[0]} (${S.semis > 0 ? '+' : ''}${S.semis})` : 'Tonalidad: ' + from;
+  $('keyLine').textContent = S.semis ? `${Math.abs(S.semis)} ${Math.abs(S.semis) === 1 ? 'semitono' : 'semitonos'} más ${S.semis > 0 ? 'agudo' : 'grave'} que el original.` : 'Tono original. Cada paso es medio tono.';
 }
+$('suggestBtn').onclick = () => {
+  const out = $('suggestOut'); out.hidden = false;
+  if (!S.guide) { out.textContent = 'Primero tocá "Sacar la voz": necesito la melodía para saber qué tan aguda o grave es.'; return; }
+  const range = loadRange();
+  if (!range) { out.textContent = 'Necesito conocer tu registro. Andá a Calentamiento y tocá "Medir mi registro" (tarda 1 minuto).'; return; }
+  const r = suggestKey(S.guide.midi, range);
+  if (!r) { out.textContent = 'No pude leer bien la melodía de esta canción.'; return; }
+  const oct = r.octave > 0 ? ' cantándola una octava más aguda' : r.octave < 0 ? ' cantándola una octava más grave' : '';
+  out.textContent = (r.shift === 0 ? 'Te queda bien en el tono original' : `Te sugiero ${r.shift > 0 ? '+' : ''}${r.shift}`) +
+    `${oct}: la melodía va de ${noteName(r.lo)} a ${noteName(r.hi)} y tu registro de ${noteName(range.lo)} a ${noteName(range.hi)}.` +
+    (r.over > 0 ? ` Algunas notas quedan ${r.over} ${r.over === 1 ? 'semitono' : 'semitonos'} afuera; probalo y ajustá de a uno.` : ' Probalo y, si te cuesta, ajustá de a medio tono.');
+  if (r.shift !== S.semis) { const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = `Usar ${r.shift > 0 ? '+' : ''}${r.shift}`; b.onclick = () => { setSemis(r.shift); b.remove(); }; out.append(' ', b); }
+};
 
 // ---------- separation ----------
 const SEP = { running: false, workers: [], cancel: false };
@@ -372,9 +397,9 @@ async function runServer(songId) {
   S.quality = 'alta';
   setVocals(lead && back ? lead : voc, true, inst, lead && back ? back : null);
   if (back) { $('gBack').value = 100; $('oBack').textContent = '100'; }
-  $('gVoc').value = 0; $('oVoc').textContent = '0';
+  $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = true; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
   updateSepUI(); applyRaw();
-  toast('Listo: la voz quedó separada. Subí "Voz guía" si querés escucharla bajito.');
+  toast('Listo: la voz quedó separada. Está silenciada para cantar encima; tocá el parlante de "Voz" para escucharla.', 6500);
 }
 async function runLight(songId) {
   SEP.running = true; SEP.cancel = false; updateSepUI();
@@ -391,7 +416,7 @@ async function runLight(songId) {
     if (S.song?.id !== songId) return;
     S.quality = 'rapida';
     setVocals(voc, true);
-    $('gVoc').value = 0; $('oVoc').textContent = '0';
+    $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = true; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
     applyRaw();
     toast('Listo, con la versión rápida. Si quedan restos de voz, más tarde podés tocar "Mejorar la separación".', 6500);
   } catch (e) { if (!SEP.cancel) toast('No se pudo separar la voz: ' + (e.message || e)); }
@@ -447,9 +472,9 @@ async function runLocal(songId) {
     if (S.song?.id !== songId) return;
     S.quality = 'alta';
     setVocals(voc, true);
-    $('gVoc').value = 0; $('oVoc').textContent = '0';
+    $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = true; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
     updateSepUI(); applyRaw();
-    toast('Listo: la voz quedó separada. Subí "Voz guía" si querés escucharla bajito.');
+    toast('Listo: la voz quedó separada. Está silenciada para cantar encima; tocá el parlante de "Voz" para escucharla.', 6500);
   } catch (e) {
     const msg = String(e.message || e);
     cancelSeparation(); SEP.cancel = false;
@@ -610,6 +635,7 @@ async function stopRecording() {
   $('scoreBox').hidden = !monitor;
   renderTakes();
   toast(take.score != null ? `Toma guardada. Afinación: ${take.score}%` : 'Toma guardada.');
+  if (S.guide) coachTake(take);
 }
 const memTakes = [];
 let playingTake = null;
@@ -644,6 +670,7 @@ async function renderTakes() {
     const db = btn('MP3', () => downloadTake(t, db));
     const xb = btn('Borrar', async () => { if (typeof t.id === 'number') await idbDel('takes', t.id); const k = memTakes.indexOf(t); if (k >= 0) memTakes.splice(k, 1); renderTakes(); });
     li.append(nm, pb, db);
+    if (S.guide) li.append(btn('Devolución', () => coachTake(t)));
     if (window.EnsayoGroup?.linked()) { const gb = btn('Al grupo', () => shareTakeToGroup(t, gb)); gb.classList.add('primary'); li.append(gb); }
     li.append(xb); ul.appendChild(li);
   });
@@ -740,6 +767,27 @@ $('vidForm').onsubmit = async (e) => {
   catch { const l = localVids(); l.push(v); saveLocalVids(l); }
   $('vfUrl').value = ''; $('vfTitle').value = ''; renderVideos(); toast('Video agregado.');
 };
+
+async function coachTake(t) {
+  const box = $('coach'); box.hidden = false; box.textContent = 'Escuchando tu toma…';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    const pcm = await takePcm(t);
+    const tr = await analyze('pitch', pcm.slice(), t.sr);
+    const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, S.guide, { startPos: t.startPos, speed: t.speed || 1, semis: t.semis || 0, range: loadRange() });
+    if (!r) { box.textContent = 'No te escuché lo suficiente para darte una devolución. Probá acercar el celular o cantar más fuerte.'; return; }
+    recordNeeds(r.needs);
+    box.textContent = '';
+    const h = document.createElement('h3'); h.textContent = `Devolución · afinación ${r.score}%`;
+    const ul = document.createElement('ul');
+    for (const tip of r.tips) { const li = document.createElement('li'); li.textContent = tip; ul.appendChild(li); }
+    const row = document.createElement('div'); row.className = 'row';
+    if (r.worst) row.append(btn(`Repetir ${fmt(r.worst[0])} a ${fmt(r.worst[1])}`, () => { setLoop(true, r.worst[0], r.worst[1]); seek(r.worst[0]); }));
+    for (const ex of r.exercises) row.append(btn(`Ejercicio: ${ex}`, () => { showTab('tab-warm'); selectExercise(ex); }));
+    if (r.suggestShift) row.append(btn(`Probar tono ${S.semis + r.suggestShift > 0 ? '+' : ''}${S.semis + r.suggestShift}`, () => setSemis(S.semis + r.suggestShift)));
+    box.append(h, ul, row);
+  } catch (e) { box.textContent = 'No pude analizar la toma: ' + (e.message || e); }
+}
 
 $('lat').oninput = () => { $('oLat').textContent = $('lat').value + ' ms'; };
 
@@ -933,6 +981,73 @@ for (const ex of EXS) {
   exList.appendChild(b);
 }
 function showEx() { $('exName').textContent = curEx.name; $('exTip').textContent = curEx.tip; drawKbd(); }
+function selectExercise(name) { const ex = EXS.find((e) => e.name === name || e.id === name); if (!ex) return; stopWarm(); curEx = ex; for (const c of exList.children) c.setAttribute('aria-pressed', c.firstChild.textContent === ex.name); showEx(); $('exName').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function voiceRange() {
+  const r = loadRange();
+  if ($('voice').value === 'medido' && r) return [Math.round(r.lo) + 1, Math.round(r.hi) - 1];
+  return VOICES[$('voice').value] || VOICES.mezzo;
+}
+function showRange() {
+  const r = loadRange(), o = $('optMedido');
+  if (r) {
+    o.hidden = false; o.textContent = `Mi registro medido (${noteName(r.lo)} a ${noteName(r.hi)})`;
+    if ($('voice').dataset.touched !== '1') $('voice').value = 'medido';
+    $('rangeNote').textContent = `Tu registro medido va de ${noteName(r.lo)} a ${noteName(r.hi)}. Los ejercicios suben y bajan dentro de él.`;
+    $('rangeBtn').textContent = 'Medirlo de nuevo';
+  } else $('rangeNote').textContent = 'Ahora los ejercicios usan el tipo de voz elegido abajo. Mejor medí tu registro: cantás tu nota más grave y la más aguda cómodas.';
+  renderForYou();
+}
+$('voice').addEventListener('change', () => { $('voice').dataset.touched = '1'; });
+function renderForYou() {
+  const box = $('forYou'); const n = needsSummary();
+  if (!n.length) { box.hidden = true; return; }
+  box.hidden = false; box.textContent = '';
+  const h = document.createElement('b'); h.textContent = 'Para vos, según tus últimas tomas:'; box.appendChild(h);
+  for (const it of n.slice(0, 3)) {
+    const row = document.createElement('div'); row.className = 'row';
+    const sp = document.createElement('span'); sp.textContent = it.text; sp.style.flex = '1 1 200px';
+    row.append(sp, btn(it.exercise, () => selectExercise(it.exercise))); box.appendChild(row);
+  }
+  const all = btn('Rutina para vos', () => { const list = [...new Set(n.map((x) => x.exercise))].map((nm) => EXS.find((e) => e.name === nm)).filter(Boolean); if (list.length) startWarm(list); });
+  all.classList.add('primary'); box.appendChild(all);
+}
+// ---- range test ----
+const RT = { on: false };
+$('rangeBtn').onclick = async () => {
+  if (!(await micOn())) return;
+  RT.on = true; $('rangeTest').hidden = false; $('rangeBtn').disabled = true;
+  const res = {};
+  try {
+    for (const [k, txt] of [['lo', 'Cantá "uuu" en tu nota más GRAVE cómoda (sin forzar) y sostenela.'], ['hi', 'Ahora cantá "uuu" en tu nota más AGUDA cómoda (sin gritar) y sostenela. Podés empezar en el medio y subir de a poco.']]) {
+      $('rangeStep').textContent = txt;
+      res[k] = await captureNote(k);
+      if (!RT.on) return;
+    }
+    if (res.hi - res.lo < 7) { toast('Me dio un registro muy chico. Probá de nuevo, más cerca del micrófono.'); }
+    else { saveRange({ lo: res.lo, hi: res.hi, at: Date.now() }); $('voice').dataset.touched = ''; showRange(); toast(`Listo: tu registro va de ${noteName(res.lo)} a ${noteName(res.hi)}.`); }
+  } finally { RT.on = false; $('rangeTest').hidden = true; $('rangeBtn').disabled = false; if (!wMon && !monitor) micOff(); }
+};
+$('rangeCancel').onclick = () => { RT.on = false; };
+function captureNote(kind) {
+  return new Promise((res) => {
+    const vals = []; let best = null; const t0 = performance.now();
+    const tick = () => {
+      if (!RT.on) return res(null);
+      const hz = liveHz();
+      if (hz) { const m = hzToMidi(hz); $('rangeNow').textContent = noteName(m); vals.push(m); if (vals.length > 40) vals.shift(); }
+      // a stable note: last 30 frames within 0.7 semitones
+      if (vals.length >= 30) {
+        const sorted = [...vals].sort((a, b) => a - b), med = sorted[15];
+        if (sorted[27] - sorted[2] < 0.7) best = med;
+      }
+      $('rangeBar').style.width = Math.min(100, vals.length / 30 * 100) + '%';
+      if (best != null && performance.now() - t0 > 2500) { $('rangeNow').textContent = noteName(best) + ' ✓'; return setTimeout(() => res(best), 700); }
+      if (performance.now() - t0 > 25000) return res(vals.length ? [...vals].sort((a, b) => a - b)[Math.floor(vals.length / 2)] : (kind === 'lo' ? 55 : 72));
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+}
 $('wTempo').oninput = () => { $('oTempo').textContent = $('wTempo').value; };
 const W = { on: false, events: [], gain: null, end: 0, queue: null };
 function pianoNote(midi, t, dur, g) {
@@ -953,7 +1068,7 @@ function glideNote(m1, m2, m3, t, dur, g) {
   o.start(t); o.stop(t + dur + 0.05);
 }
 function buildEx(ex, t, g) {
-  const [lo, hi] = VOICES[$('voice').value];
+  const [lo, hi] = voiceRange();
   const beat = 60 / $('wTempo').value, span = Math.max(...ex.pat);
   const roots = []; for (let r = lo; r + span <= hi; r++) roots.push(r);
   const seq = roots.concat(roots.slice(0, -1).reverse()).filter((_, i, a) => i % 1 === 0);
@@ -1011,7 +1126,7 @@ function drawKbd() {
   const dpr = devicePixelRatio || 1, Wd = kbd.clientWidth, H = kbd.clientHeight; if (!Wd) return;
   if (kbd.width !== Math.round(Wd * dpr)) { kbd.width = Math.round(Wd * dpr); kbd.height = Math.round(H * dpr); }
   kctx.setTransform(dpr, 0, 0, dpr, 0, 0); kctx.clearRect(0, 0, Wd, H);
-  const [lo, hi] = VOICES[$('voice').value];
+  const [lo, hi] = voiceRange();
   const a = lo - (((lo % 12) + 12) % 12 === 0 ? 0 : 1), b = hi + 3;
   const whites = []; for (let m = a; m <= b; m++) if (![1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12)) whites.push(m);
   const ww = Wd / whites.length, red = css('--red'), ink = css('--ink'), bg = css('--bg'), line = css('--line');
@@ -1031,5 +1146,6 @@ function drawKbd() {
   }
 }
 showEx();
+showRange();
 addEventListener('resize', () => { drawKbd(); drawWave(); });
 }
