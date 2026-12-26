@@ -25,3 +25,7 @@ Componentes de terceros incluidos:
    de Kimberley Jensen (MIT).
 
 7. supabase-js (MIT), para la lista compartida del grupo (lib/supabase.js).
+
+7. Cuando no hay cupo de placa de video, el servidor usa los modelos MDX-Net "Kim Vocal 2" (Kimberley Jensen)
+   y "UVR-MDX-NET Karaoke 2" (proyecto Ultimate Vocal Remover), que se distribuyen gratis para uso libre.
+   El archivo lib/gradio-client.js tiene un cambio chico para mostrar los errores del servidor.
