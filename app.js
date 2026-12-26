@@ -396,7 +396,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=3');
   const app = await Promise.race([Client.connect(SERVER_SPACE), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -405,19 +405,20 @@ async function runServer(songId) {
   const upload = /\.(mp3|wav|m4a|aac|ogg|flac|opus|webm)$/i.test(nm) ? src : new File([src], 'cancion.' + ((src.type || '').split('/')[1] || 'mp3').replace('mpeg', 'mp3').replace(/[^a-z0-9]/gi, ''), { type: src.type || 'audio/mpeg' });
   const job = app.submit('/separar', [handle_file(upload), coros]);
   SEP.job = job;
-  let data = null, lastLog = ''; const t0 = performance.now();
+  let data = null, lastLog = '', lastStage = ''; const t0 = performance.now();
   const tick = setInterval(() => { const s = (performance.now() - t0) / 1000; if (!data) setSep(`Sacando la voz en el servidor… ${Math.round(s)} s`, Math.min(0.85, 0.1 + s / 120)); }, 1000);
   try {
     for await (const ev of job) {
       if (SEP.cancel) throw new Error('cancelled');
       if (ev.type === 'log' && ev.log) lastLog = String(ev.log).slice(0, 200);
+      if (ev.type === 'status' && ev.stage) lastStage = ev.stage + (ev.progress_data?.[0]?.desc ? ' ' + ev.progress_data[0].desc : '');
       if (ev.type === 'status') {
-        if (ev.stage === 'error') throw new Error((typeof ev.message === 'string' ? ev.message : ev.message ? JSON.stringify(ev.message) : '') || lastLog || 'error del servidor');
+        if (ev.stage === 'error') throw new Error(((typeof ev.message === 'string' ? ev.message : ev.message ? JSON.stringify(ev.message) : '') || lastLog || 'error del servidor') + ` (a los ${Math.round((performance.now() - t0) / 1000)} s)`);
         if (ev.stage === 'pending' && ev.position > 0) setSep(`Esperando turno en el servidor (${ev.position} antes que vos)…`);
       } else if (ev.type === 'data') { data = ev.data; break; }
     }
   } finally { clearInterval(tick); SEP.job = null; }
-  if (!data) throw new Error('el servidor cortó sin responder' + (lastLog ? ': ' + lastLog : ''));
+  if (!data) throw new Error('el servidor cortó sin responder' + (lastLog ? ': ' + lastLog : '') + ` (a los ${Math.round((performance.now() - t0) / 1000)} s, último estado: ${lastStage || 'ninguno'})`);
   if (!data[0] || !data[1]) throw new Error('el servidor no devolvió las pistas');
   setSep('Bajando la voz y la pista…', 0.9);
   const get = async (fd) => decode(await (await fetch(fd.url)).blob());
