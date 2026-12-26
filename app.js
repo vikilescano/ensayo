@@ -5,6 +5,15 @@ import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeed
 
 {
 const $ = (id) => document.getElementById(id);
+const APP_VERSION = '5';
+// si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
+(async () => {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const v = String((await r.json()).v || '');
+    if (v && v !== APP_VERSION && sessionStorage.getItem('ensayo.reload') !== v) { sessionStorage.setItem('ensayo.reload', v); location.replace(location.pathname + '?v=' + v + location.hash); }
+  } catch {}
+})();
 const SR = 44100;
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isMobile = isIOS || /Android|Mobile/i.test(navigator.userAgent);
@@ -375,7 +384,7 @@ async function runSeparation() {
         'Esperar', isMobile ? 'Seguir con menos calidad' : 'Seguir en esta compu');
       if (!go) { toast('Listo. Cuando vuelvas, tocá "Sacar la voz" de nuevo.'); return; }
     } else if (isMobile) {
-      const go = await choose('El servidor no pudo separar esta canción', `Podés probar de nuevo en un rato, o seguir ahora con una versión más simple: saca bastante la voz, pero pueden quedar restos. (Motivo: ${msg.slice(0, 160) || 'sin respuesta'})`, 'Probar más tarde', 'Seguir con menos calidad');
+      const go = await choose('El servidor no pudo separar esta canción', `Podés probar de nuevo en un rato, o seguir ahora con una versión más simple: saca bastante la voz, pero pueden quedar restos. (Motivo: ${msg.slice(0, 280) || 'sin respuesta'})`, 'Probar más tarde', 'Seguir con menos calidad');
       if (!go) return;
     } else {
       toast(`El servidor no pudo separarla (${msg.slice(0, 120) || 'sin respuesta'}). La separo en esta compu.`, 7000);
@@ -396,7 +405,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=4');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=5');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -413,12 +422,12 @@ async function runServer(songId) {
       if (ev.type === 'log' && ev.log) lastLog = String(ev.log).slice(0, 200);
       if (ev.type === 'status' && ev.stage) lastStage = ev.stage + (ev.progress_data?.[0]?.desc ? ' ' + ev.progress_data[0].desc : '');
       if (ev.type === 'status') {
-        if (ev.stage === 'error') throw new Error(((typeof ev.message === 'string' ? ev.message : ev.message ? JSON.stringify(ev.message) : '') || lastLog || 'error del servidor') + ` (a los ${Math.round((performance.now() - t0) / 1000)} s)`);
+        if (ev.stage === 'error') throw new Error(((typeof ev.message === 'string' ? ev.message : ev.message ? JSON.stringify(ev.message) : '') || lastLog || 'error del servidor') + ` (a los ${Math.round((performance.now() - t0) / 1000)} s, v${APP_VERSION})`);
         if (ev.stage === 'pending' && ev.position > 0) setSep(`Esperando turno en el servidor (${ev.position} antes que vos)…`);
       } else if (ev.type === 'data') { data = ev.data; break; }
     }
   } finally { clearInterval(tick); SEP.job = null; }
-  if (!data) throw new Error('el servidor cortó sin responder' + (lastLog ? ': ' + lastLog : '') + ` (a los ${Math.round((performance.now() - t0) / 1000)} s, último estado: ${lastStage || 'ninguno'})`);
+  if (!data) throw new Error('el servidor cortó sin responder' + (lastLog ? ': ' + lastLog : '') + ` (a los ${Math.round((performance.now() - t0) / 1000)} s, último estado: ${lastStage || 'ninguno'}, v${APP_VERSION})`);
   if (!data[0] || !data[1]) throw new Error('el servidor no devolvió las pistas');
   setSep('Bajando la voz y la pista…', 0.9);
   const get = async (fd) => decode(await (await fetch(fd.url)).blob());
