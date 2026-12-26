@@ -5,7 +5,7 @@ import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeed
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '6';
+const APP_VERSION = '7';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -236,7 +236,7 @@ async function loadFile(file, record) {
   P.pos = 0; P.loop = false; P.A = P.B = 0; setLoop(false); trail.length = 0;
   computePeaks();
   const rec = record || await idbGet('songs', id);
-  S.lyrics = rec?.lyrics || ''; S.yt = rec?.yt || ''; S.lyrAuto = rec?.lyrAuto !== false; renderLyrics();
+  S.lyrics = rec?.lyrics || ''; S.lyrSync = rec?.lyrSync || null; S.yt = rec?.yt || ''; S.lyrAuto = rec?.lyrAuto !== false; renderLyrics();
   if (rec && rec.vocL) {
     const vL = fromI16(new Int16Array(await rec.vocL.arrayBuffer())), vR = fromI16(new Int16Array(await rec.vocR.arrayBuffer()));
     let inst = null;
@@ -405,7 +405,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=6');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=7');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -430,17 +430,17 @@ async function runServer(songId) {
     }
   } finally { clearInterval(tick); SEP.job = null; try { wake?.release(); } catch {} }
   if (!data) throw new Error('el servidor cortó sin responder' + (lastLog ? ': ' + lastLog : '') + ` (a los ${Math.round((performance.now() - t0) / 1000)} s, último estado: ${lastStage || 'ninguno'}, v${APP_VERSION})`);
-  if (!data[0] || !data[1]) throw new Error('el servidor no devolvió las pistas');
+  if (!data[0]) throw new Error('el servidor no devolvió la voz');
   setSep('Bajando la voz y la pista…', 0.9);
   const get = async (fd) => decode(await (await fetch(fd.url)).blob());
-  const [voc, inst, lead, back] = await Promise.all([get(data[0]), get(data[1]), data[2] ? get(data[2]) : null, data[3] ? get(data[3]) : null]);
+  const [voc, inst, lead, back] = await Promise.all([get(data[0]), data[1] ? get(data[1]) : null, data[2] ? get(data[2]) : null, data[3] ? get(data[3]) : null]);
   if (S.song?.id !== songId) return;
   S.quality = 'alta';
   setVocals(lead && back ? lead : voc, true, inst, lead && back ? back : null);
   if (back) { $('gBack').value = 100; $('oBack').textContent = '100'; }
   $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = false; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
   updateSepUI(); applyRaw();
-  toast('Listo: la voz quedó separada. Está silenciada para cantar encima; tocá el parlante de "Voz" para escucharla.', 6500);
+  toast('Listo: la voz quedó separada. Tocá el micrófono para apagarla y cantar vos encima.', 6500);
 }
 async function runLight(songId) {
   SEP.running = true; SEP.cancel = false; updateSepUI();
@@ -515,7 +515,7 @@ async function runLocal(songId) {
     setVocals(voc, true);
     $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = false; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
     updateSepUI(); applyRaw();
-    toast('Listo: la voz quedó separada. Está silenciada para cantar encima; tocá el parlante de "Voz" para escucharla.', 6500);
+    toast('Listo: la voz quedó separada. Tocá el micrófono para apagarla y cantar vos encima.', 6500);
   } catch (e) {
     const msg = String(e.message || e);
     cancelSeparation(); SEP.cancel = false;
@@ -1301,17 +1301,50 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { try
 
 // ---------- lyrics & reference video ----------
 function renderLyrics() {
-  const has = !!(S.lyrics && S.lyrics.trim());
-  $('lyr').textContent = has ? S.lyrics.trim() : ''; $('lyrEmpty').hidden = has;
-  $('lyr').scrollTop = 0; $('ytChip').hidden = !S.yt;
+  const has = !!(S.lyrics && S.lyrics.trim()), el = $('lyr');
+  el.textContent = ''; el.classList.toggle('sync', !!S.lyrSync);
+  if (has && S.lyrSync) {
+    const lines = S.lyrics.split('\n');
+    lines.forEach((ln, i) => { const d = document.createElement('div'); d.className = 'ln'; d.textContent = ln || ' '; const sg = S.lyrSync[i]; if (sg) { d.dataset.t = sg.start; d.onclick = () => { seek(sg.start); if (!P.playing) play(sg.start); }; } el.appendChild(d); });
+  } else if (has) el.textContent = S.lyrics.trim();
+  $('lyrEmpty').hidden = has; el.scrollTop = 0; $('ytChip').hidden = !S.yt;
+  $('lyrAutoBtn').disabled = !S.voc;
 }
-function openLyrics() { $('lyrText').value = S.lyrics || ''; $('lyrYt').value = S.yt ? 'https://youtu.be/' + S.yt : ''; $('lyrAuto').checked = S.lyrAuto !== false; openSheet('lyrSheet'); }
+function openLyrics() { $('lyrAutoBtn').disabled = !S.voc; $('lyrAutoNote').textContent = S.voc ? 'La app escucha la voz separada y escribe la letra con el momento de cada renglón, como Moises. Puede tener errores: después la corregís.' : 'Para sacarla automáticamente, primero tocá "Sacar la voz".'; $('lyrText').value = S.lyrics || ''; $('lyrYt').value = S.yt ? 'https://youtu.be/' + S.yt : ''; $('lyrAuto').checked = S.lyrAuto !== false; openSheet('lyrSheet'); }
 $('lyrBtn').onclick = openLyrics; $('lyrAdd').onclick = openLyrics;
+$('lyrAutoBtn').onclick = async () => {
+  if (!S.voc) return toast('Primero tocá "Sacar la voz": la letra se saca de la voz separada.');
+  const b = $('lyrAutoBtn'), note = $('lyrAutoNote'); b.disabled = true;
+  let wake = null; try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+  const t0 = performance.now(), tick = setInterval(() => { note.textContent = `Escuchando la voz… ${fmt((performance.now() - t0) / 1000)}. Suele tardar 1 o 2 minutos.`; }, 1000);
+  try {
+    note.textContent = 'Preparando la voz…';
+    const mp3 = await encodeMp3([monoOf(S.voc)], SR, null, 64);
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=7');
+    const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
+    const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
+    let res = null;
+    for await (const ev of job) {
+      if (ev.type === 'status' && ev.stage === 'error') throw new Error(typeof ev.message === 'string' ? ev.message : 'error del servidor');
+      if (ev.type === 'data') { res = ev.data?.[0]; break; }
+    }
+    const segs = res?.segments || [];
+    if (!segs.length) throw new Error('no se entendió ninguna palabra');
+    $('lyrText').value = segs.map((x) => x.text).join('\n');
+    S.lyrSync = segs.map((x) => ({ start: x.start, end: x.end }));
+    S.lyrics = $('lyrText').value; await saveMeta({ lyrics: S.lyrics, lyrSync: S.lyrSync }); renderLyrics();
+    note.textContent = 'Listo y guardada. Si ves errores, corregilos acá sin agregar ni sacar renglones (así no se pierden los tiempos) y tocá Guardar.';
+  } catch (e) { note.textContent = 'No pude sacar la letra: ' + (e.message || e) + '. Podés pegarla a mano.'; }
+  finally { clearInterval(tick); b.disabled = !S.voc; try { wake?.release(); } catch {} }
+};
 $('lyrSave').onclick = async () => {
   const u = $('lyrYt').value.trim(); let yt = '';
   if (u) { yt = ytId(u); if (!yt) return toast('No reconozco ese link de YouTube.'); }
-  S.lyrics = $('lyrText').value; S.yt = yt; S.lyrAuto = $('lyrAuto').checked;
-  await saveMeta({ lyrics: S.lyrics, yt: S.yt, lyrAuto: S.lyrAuto }); closeSheets(); renderLyrics(); toast('Guardado.');
+  const txt = $('lyrText').value;
+  // si cambió la cantidad de renglones, ya no sabemos en qué momento va cada uno
+  if (S.lyrSync && txt.split('\n').length !== S.lyrSync.length) S.lyrSync = null;
+  S.lyrics = txt; S.yt = yt; S.lyrAuto = $('lyrAuto').checked;
+  await saveMeta({ lyrics: S.lyrics, lyrSync: S.lyrSync, yt: S.yt, lyrAuto: S.lyrAuto }); closeSheets(); renderLyrics(); toast('Guardado.');
 };
 $('ytChip').onclick = () => {
   if (!S.yt) return; pause();
@@ -1323,6 +1356,13 @@ let lyrTouch = 0;
 for (const ev of ['wheel', 'touchstart', 'pointerdown']) $('lyr').addEventListener(ev, () => { lyrTouch = performance.now(); }, { passive: true });
 setInterval(() => {
   const el = $('lyr'); if (!S.song || !S.lyrAuto || !P.playing || !el.textContent || performance.now() - lyrTouch < 6000) return;
+  if (S.lyrSync) {
+    const pos = songPos(); let cur = null;
+    for (const d of el.children) { if (d.dataset.t != null && +d.dataset.t <= pos + 0.3) cur = d; }
+    for (const d of el.children) d.classList.toggle('on', d === cur);
+    if (cur) el.scrollTop = Math.max(0, cur.offsetTop - el.clientHeight / 3);
+    return;
+  }
   const max = el.scrollHeight - el.clientHeight; if (max <= 0) return;
   const f = Math.min(1, Math.max(0, (songPos() - 4) / Math.max(10, S.song.duration - 14)));
   el.scrollTop = f * max;
