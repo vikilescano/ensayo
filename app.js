@@ -396,8 +396,8 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=3');
-  const app = await Promise.race([Client.connect(SERVER_SPACE), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=4');
+  const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
   const coros = $('coros').checked;
