@@ -87,7 +87,9 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   if (sung / guideVoiced < 0.55) tips.push('En algunas partes casi no te escuché: acercá el celular o cantá un poco más fuerte.');
   if (worst && worstAcc < accAll - 0.1) tips.push(`El tramo que más te costó va de ${fmt(worst[0])} a ${fmt(worst[1])}. Repetilo más lento.`);
   else worst = null;
-  return { score, bias, accHigh, accLow, wobble, worst, tips, exercises: [...new Set(exercises)], needs, suggestShift };
+  // puntaje para comparar canciones: afinación general (60%), notas altas (25%) y estabilidad (15%)
+  const points = Math.max(0, Math.min(100, Math.round(0.6 * score + 25 * (accHigh != null ? accHigh : accAll) + 0.15 * Math.max(0, 100 - wobble * 2))));
+  return { score, points, bias, accHigh, accLow, wobble, worst, tips, exercises: [...new Set(exercises)], needs, suggestShift };
 }
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
