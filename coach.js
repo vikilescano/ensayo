@@ -5,24 +5,53 @@ export function saveRange(r) { try { localStorage.setItem(RKEY, JSON.stringify(r
 
 const pct = (arr, p) => arr[Math.min(arr.length - 1, Math.max(0, Math.floor(arr.length * p)))];
 function melodyRange(midi) {
-  const v = []; for (const m of midi) if (!isNaN(m)) v.push(m);
-  if (v.length < 40) return null;
-  v.sort((a, b) => a - b);
-  return { lo: pct(v, 0.05), hi: pct(v, 0.95), mid: pct(v, 0.5) };
+  // saco los errores de octava del detector: comparo cada nota con la mediana de los 2 segundos que la rodean
+  const idx = [], val = [];
+  for (let i = 0; i < midi.length; i++) if (!isNaN(midi[i])) { idx.push(i); val.push(midi[i]); }
+  if (val.length < 40) return null;
+  const W = 43, fixed = [];
+  for (let k = 0; k < val.length; k++) {
+    const w = val.slice(Math.max(0, k - W), Math.min(val.length, k + W + 1)).sort((a, b) => a - b), med = w[w.length >> 1];
+    let m = val[k]; while (m - med > 8) m -= 12; while (med - m > 8) m += 12; fixed.push(m);
+  }
+  fixed.sort((a, b) => a - b);
+  return { lo: pct(fixed, 0.08), hi: pct(fixed, 0.92), mid: pct(fixed, 0.5) };
 }
 
-/** Best transposition (semitones, -7..+7) so the melody fits the singer's comfortable range. */
+/**
+ * Tono sugerido por registro (complemento de la prueba cantando). Prefiere no mover: solo cambia si la melodía
+ * sale de la zona cómoda (el registro medido con sirenas llega más alto de lo que conviene cantar).
+ * Normalmente ±3 como máximo; más solo si la canción queda muy afuera.
+ */
 export function suggestKey(guideMidi, range) {
   const m = melodyRange(guideMidi); if (!m) return null;
-  const cLo = range.lo + 1, cHi = range.hi - 1, ideal = cLo + (cHi - cLo) * 0.45;
-  let best = null;
+  const cLo = range.lo + 2, cHi = range.hi - 3, ideal = (cLo + cHi) / 2 - 1;
+  const cands = [];
   for (const octave of [0, -12, 12]) for (let s = -7; s <= 7; s++) {
     const lo = m.lo + s + octave, hi = m.hi + s + octave, mid = m.mid + s + octave;
     const over = Math.max(0, cLo - lo) + Math.max(0, hi - cHi);
-    const score = over * 10 + Math.abs(mid - ideal) * 0.6 + Math.abs(s) * 0.35 + (octave ? 1.5 : 0);
-    if (!best || score < best.score) best = { shift: s, octave, lo: Math.round(lo), hi: Math.round(hi), over: Math.round(over), score };
+    const score = over * 4 + Math.abs(s) * 1.1 + Math.abs(mid - ideal) * 0.12 + (octave ? 12 : 0);
+    cands.push({ shift: s, octave, lo: Math.round(lo), hi: Math.round(hi), over: Math.round(over), score });
+  }
+  cands.sort((a, b) => a.score - b.score);
+  let best = cands[0];
+  if (Math.abs(best.shift) > 3) { // más de 3 solo si con 3 todavía queda bastante afuera
+    const capped = cands.find((c) => Math.abs(c.shift) <= 3 && c.octave === best.octave && Math.sign(c.shift) === Math.sign(best.shift) && Math.abs(c.shift) === 3);
+    if (capped && capped.over <= 2) best = capped;
   }
   return best;
+}
+
+/** Tono sugerido por la toma: compara cómo te fue en agudos y graves. Devuelve el cambio respecto del tono de la toma. */
+export function shiftFromTake(fit) {
+  if (!fit) return null;
+  const { accHigh: h, accLow: l, bias } = fit;
+  if (h == null && l == null) return null;
+  const hb = h != null && h < 0.55, lb = l != null && l < 0.55;
+  if ((hb || bias < -30) && !lb) return { delta: h != null && h < 0.35 ? -2 : -1, why: 'en tu toma las notas agudas te costaron más que las graves' };
+  if (lb && !hb) return { delta: l < 0.35 ? 2 : 1, why: 'en tu toma las notas graves te costaron más que las agudas' };
+  if (hb && lb) return { delta: 0, why: 'en tu toma costaron tanto agudos como graves, así que conviene practicar la melodía antes que cambiar el tono' };
+  return { delta: 0, why: 'en tu toma agudos y graves salieron bien' };
 }
 
 /** take: {hop, midi} of the recording; guide: {hop, midi} of the song's voice. */

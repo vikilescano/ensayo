@@ -111,11 +111,18 @@ textarea.lyrtext{width:100%;min-height:38vh;font:500 17px/1.45 Archivo;padding:1
 .tonebtn{justify-self:end;display:grid;place-items:center;gap:0;border:0;background:var(--panel2);border-radius:14px;min-width:62px;min-height:54px;padding:4px 10px;cursor:pointer}
 .tonebtn small{font-size:11px}
 .tonebtn b{font:800 19px/1 "Archivo Narrow";color:var(--red2)}
+.tonebtn b.long{font-size:14px;white-space:nowrap}
 .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .tools .btn{min-height:46px;font-size:14px;padding:0 4px}
 .guide{font:800 22px Archivo;text-align:center;margin:4px 0;color:var(--red2)}
 .helplink{display:block;margin-top:6px;text-align:center;color:var(--mute);text-decoration:underline}
 .mp3steps{text-align:left;margin:6px 0 0;padding-left:20px}
+.profechat{margin-top:12px;display:grid;gap:8px}
+.profechat input{flex:1;min-width:0;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:inherit}
+.chatlog{display:grid;gap:6px}
+.chatlog p{margin:0;padding:8px 12px;border-radius:14px;max-width:88%}
+.chatlog .me{justify-self:end;background:var(--red);color:#fff}
+.chatlog .profe{justify-self:start;background:var(--panel)}
 .harmlist{display:grid;gap:10px}
 .harmrow{background:var(--panel);border-radius:14px;padding:12px;display:grid;gap:6px}
 .harmrow b{font:700 17px Archivo}
@@ -276,10 +283,11 @@ footer a{color:inherit}
       <div class="tools">
         <button class="btn" id="lyrBtn">Letra</button>
         <button class="btn" id="loopBtn" aria-pressed="false">Repetir</button>
-        <button class="btn" id="harmBtn">Armonías</button>
         <button class="btn" id="takesBtn">Mis tomas</button>
+        <button class="btn" id="dlTrack">Descargar</button>
+        <button class="btn" id="harmBtn" hidden>Armonías</button>
       </div>
-      <p class="note dlrow"><button class="btn small" id="dlTrack">Descargar la pista</button> <span id="dlNote"></span></p>
+      <p class="note" id="dlNote"></p>
       <p class="note" id="devNote"></p>
       <button id="newSong" hidden></button>
     </div>
@@ -409,7 +417,6 @@ footer a{color:inherit}
         <li>Tocá el <b>micrófono</b> para escuchar o silenciar la voz, y la <b>nota musical</b> para la música.</li>
         <li>Abajo a la derecha, el botón de <b>Tono</b> sube o baja la canción. Ahí también está <b>Sugerime un tono</b> y <b>Probar cantando</b>.</li>
         <li>Tocá <b>Grabar</b> para grabarte encima. En <b>Mis tomas</b> está la <b>Devolución</b> con consejos.</li>
-        <li>En <b>Armonías</b> tenés 4 segundas voces para dúos y coros. Tocá <b>Escuchar</b>, elegí una con <b>Practicar esta</b> y grabate: el puntaje compara con esa voz.</li>
       </ol></article>
       <article><h3>Calentar y medir tu voz</h3><ol>
         <li>En <b>Calentar</b>, pestaña <b>Mi voz</b>, tocá <b>Medir mi registro</b>: hacés dos sirenas suaves de grave a agudo.</li>
@@ -518,7 +525,7 @@ footer a{color:inherit}
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 <script type="module" src="group.js"></script>
 </body>
 </html>

@@ -9,6 +9,10 @@
 //   GET   ?uso=1                              -> cuántas canciones separó el grupo este mes -> { mes, tope }
 //   GET   ?id=...                              -> estado del trabajo -> { status, voz, pista, error }
 //   GET   ?descargar=https://replicate.delivery/...  -> baja un resultado (por si el navegador no puede directo)
+//   GET   ?chat=1                              -> si el chat de la devolución está activado -> { chat }
+//   POST  (json: { chat: { datos, mensajes } })  -> responde una pregunta sobre la devolución con Gemini -> { texto }
+// El chat usa la clave gratuita de Google AI Studio (GEMINI_API_KEY), también como secreto.
+//   preguntas por persona: SEP_CHAT_DIA (25) por día
 // Topes para cuidar la plata (se pueden cambiar con secretos del mismo nombre):
 //   canciones por persona: SEP_PERSONA_DIA (10) por día y SEP_PERSONA_MES (30) por mes
 //   canciones de todo el grupo: SEP_GRUPO_DIA (40) por día y SEP_GRUPO_MES (30) por mes
@@ -21,7 +25,8 @@ const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const num = (k: string, d: number) => { const v = Number(Deno.env.get(k)); return Number.isFinite(v) && v > 0 ? v : d; };
 const PERSONA_DIA = num("SEP_PERSONA_DIA", 10), PERSONA_MES = num("SEP_PERSONA_MES", 30);
 const GRUPO_DIA = num("SEP_GRUPO_DIA", 40), GRUPO_MES = num("SEP_GRUPO_MES", 30);
-const LETRA_DIA = num("SEP_LETRA_DIA", 40);
+const LETRA_DIA = num("SEP_LETRA_DIA", 40), CHAT_DIA = num("SEP_CHAT_DIA", 25);
+const GEMINI = Deno.env.get("GEMINI_API_KEY") ?? "";
 const MAX_BYTES = 30 * 1024 * 1024;
 
 // Modelo principal (mejor calidad) y de respaldo.
@@ -124,6 +129,42 @@ async function anotar(q: string, id: string, modelo: string, nombre = "") {
   if (r && !r.ok && nombre) await db("sep_usos", { method: "POST", body: JSON.stringify({ quien: q, prediccion: id, modelo }) }).catch(() => {});
 }
 
+// ---------- chat de la devolución (Gemini, uso gratuito) ----------
+let modeloGemini = "";
+async function elegirModelo() {
+  if (modeloGemini) return modeloGemini;
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": GEMINI } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("Gemini: " + (j?.error?.message ?? r.status));
+  const nombres: string[] = (j.models ?? []).filter((m: any) => (m.supportedGenerationMethods ?? []).includes("generateContent")).map((m: any) => String(m.name));
+  const raro = /tts|live|image|audio|embedding|transcribe|translate|robotics|computer/;
+  const flash = nombres.filter((n) => /flash/.test(n) && !raro.test(n));
+  modeloGemini = flash.find((n) => /flash-latest$/.test(n)) ?? flash.find((n) => !/lite|preview|exp/.test(n)) ?? flash.find((n) => !/lite/.test(n)) ?? flash[0] ?? "";
+  if (!modeloGemini) throw new Error("Gemini: no encontré un modelo Flash disponible");
+  return modeloGemini;
+}
+const PROFE = `Sos una profesora de canto paciente y clara que habla en castellano rioplatense (vos). Respondés preguntas sobre la devolución de una toma que grabó la persona en la app Ensayo.
+Solo tenés los datos de la toma que te pasan (no escuchaste el audio). No inventes datos que no estén ahí; si algo no se puede saber con esos datos, decilo.
+Respondé corto: 2 a 5 oraciones, con un consejo práctico o un ejercicio concreto cuando sirva. Sin listas largas ni tecnicismos sin explicar.
+Si la persona cuenta dolor, ronquera que dura, o falta de voz, sugerí consultar a un fonoaudiólogo o un otorrino y no forzar.
+Si te preguntan algo que no tiene que ver con canto o música, decí amablemente que solo ayudás con la práctica de canto.`;
+async function charlar(datos: unknown, mensajes: any[]) {
+  const modelo = await elegirModelo();
+  const contents = mensajes.slice(-8).map((m) => ({ role: m.rol === "profe" ? "model" : "user", parts: [{ text: String(m.texto ?? "").slice(0, 800) }] }));
+  if (!contents.length || contents[contents.length - 1].role !== "user") throw new Error("falta la pregunta");
+  const body = {
+    systemInstruction: { parts: [{ text: PROFE + "\n\nDatos de la toma (JSON):\n" + JSON.stringify(datos).slice(0, 4000) }] },
+    contents,
+    generationConfig: { temperature: 0.6, maxOutputTokens: 700 },
+  };
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/${modelo}:generateContent`, { method: "POST", headers: { "x-goog-api-key": GEMINI, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 429) return { error: "La profe virtual está muy pedida ahora. Probá en un rato.", status: 429 };
+  if (!r.ok) { if (r.status === 404) modeloGemini = ""; throw new Error("Gemini: " + (j?.error?.message ?? r.status)); }
+  const texto = (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
+  return { texto: texto || "No me salió una respuesta. ¿Me lo preguntás de otra forma?" };
+}
+
 // de la salida del modelo, cuál es la voz y cuál la pista
 function pistas(out: any) {
   let urls: string[] = [];
@@ -146,9 +187,22 @@ function pistas(out: any) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (!TOKEN) return json({ error: "Falta la clave de Replicate en los secretos de Supabase (REPLICATE_API_TOKEN)." }, 500);
   const url = new URL(req.url);
+  if (req.method === "GET" && url.searchParams.get("chat")) return json({ chat: !!GEMINI });
   try {
+    if (req.method === "POST" && (req.headers.get("content-type") ?? "").includes("application/json")) {
+      const b = await req.clone().json().catch(() => null);
+      if (b?.chat) {
+        if (!GEMINI) return json({ error: "El chat todavía no está activado." }, 503);
+        const q = quien(req);
+        if (SB_SERVICE && await contar("dia", `&modelo=eq.chat&quien=eq.${encodeURIComponent(q)}`) >= CHAT_DIA) return json({ error: `Por hoy ya hiciste ${CHAT_DIA} preguntas. Mañana seguimos.`, cupo: true }, 429);
+        const res: any = await charlar(b.chat.datos ?? {}, Array.isArray(b.chat.mensajes) ? b.chat.mensajes : []);
+        if (res.error) return json({ error: res.error }, res.status ?? 502);
+        await anotar(q, crypto.randomUUID().replace(/-/g, "").slice(0, 20), "chat");
+        return json({ texto: res.texto });
+      }
+    }
+    if (!TOKEN) return json({ error: "Falta la clave de Replicate en los secretos de Supabase (REPLICATE_API_TOKEN)." }, 500);
     if (req.method === "GET" && url.searchParams.get("descargar")) {
       const u = new URL(url.searchParams.get("descargar")!);
       if (u.protocol !== "https:" || !(u.hostname === "replicate.delivery" || u.hostname.endsWith(".replicate.delivery"))) return json({ error: "dirección no permitida" }, 400);

@@ -16,7 +16,9 @@ export function keyName(pc, mode, flats) {
 }
 
 /** YIN pitch estimate for one frame. Returns Hz or 0 if unvoiced. */
+export let yinConf = 1; // aperiodicidad del último cuadro (0 = muy claro)
 export function yin(buf, sr, fmin = 70, fmax = 1100, thresh = 0.15, scratch) {
+  yinConf = 1;
   const W = buf.length >> 1;
   const tmin = Math.max(2, Math.floor(sr / fmax)), tmax = Math.min(W - 1, Math.ceil(sr / fmin));
   const d = scratch && scratch.length >= tmax + 2 ? scratch : new Float32Array(tmax + 2);
@@ -41,6 +43,7 @@ export function yin(buf, sr, fmin = 70, fmax = 1100, thresh = 0.15, scratch) {
     }
   }
   if (best < 0) return 0;
+  yinConf = bestVal;
   const a = d[best - 1] ?? d[best], b = d[best], c = d[best + 1] ?? d[best];
   const den = a + c - 2 * b;
   const shift = den !== 0 ? 0.5 * (a - c) / den : 0;
@@ -48,7 +51,7 @@ export function yin(buf, sr, fmin = 70, fmax = 1100, thresh = 0.15, scratch) {
 }
 
 /** Pitch track of a mono signal. Returns {hop (s), midi: Float32Array (NaN = silence)}. */
-export function pitchTrack(x, sr, onProgress) {
+export function pitchTrack(x, sr, onProgress, strict = false) {
   // decimate by 2 with a simple low-pass
   const D = sr > 32000 ? 2 : 1;
   const n = Math.floor(x.length / D), y = new Float32Array(n);
@@ -62,12 +65,22 @@ export function pitchTrack(x, sr, onProgress) {
     let s = 0; const o = f * hop; for (let i = 0; i < W; i++) s += y[o + i] * y[o + i];
     rms[f] = Math.sqrt(s / W); if (rms[f] > peak) peak = rms[f];
   }
-  const gate = peak * 0.06, scratch = new Float32Array(W);
+  // para la melodía de referencia (voz separada) el umbral es relativo al nivel típico de la voz,
+  // así no toma como melodía los restos de instrumentos ni la reverberación
+  let gate = peak * 0.06;
+  if (strict) { const v = Array.from(rms).filter((r) => r > peak * 0.02).sort((a, b) => a - b); if (v.length) gate = Math.max(gate, v[Math.floor(v.length * 0.8)] * 0.22); }
+  const scratch = new Float32Array(W), conf = strict ? new Float32Array(frames).fill(1) : null;
   for (let f = 0; f < frames; f++) {
     if (rms[f] < gate) continue;
     const hz = yin(y.subarray(f * hop, f * hop + W), fs, 75, 1000, 0.12, scratch);
-    if (hz > 0) midi[f] = hzToMidi(hz);
+    if (hz > 0) { midi[f] = hzToMidi(hz); if (conf) conf[f] = yinConf; }
     if (onProgress && f % 2000 === 0) onProgress(f / frames);
+  }
+  // con dos voces a la vez (coros pegados a la voz principal) el cuadro sale menos claro: lo saco,
+  // siempre que no se pierda demasiada melodía
+  if (strict) {
+    let all = 0, keep = 0; for (let f = 0; f < frames; f++) if (!isNaN(midi[f])) { all++; if (conf[f] < 0.07) keep++; }
+    if (keep >= all * 0.75) for (let f = 0; f < frames; f++) if (conf[f] >= 0.07) midi[f] = NaN;
   }
   // median-of-3 cleanup of octave blips
   const out = midi.slice();
@@ -143,3 +156,46 @@ export function encodeWav(channels, sr) {
 }
 export const toI16 = (f) => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const s = Math.max(-1, Math.min(1, f[i])); o[i] = s < 0 ? s * 32768 : s * 32767; } return o; };
 export const fromI16 = (a) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] / 32768; return o; };
+
+/**
+ * Limpia la melodía de referencia: corrige saltos de octava del detector, saca notas sueltas muy cortas,
+ * las transiciones entre notas y los desvíos cortos fuera de la escala. Donde queda NaN no se evalúa.
+ */
+export function cleanGuide(midiIn, hop, key) {
+  const n = midiIn.length, m = Float32Array.from(midiIn);
+  // 1. octava: comparo con la mediana de los 2 segundos que rodean
+  const R = Math.round(1 / hop), idx = [];
+  for (let i = 0; i < n; i++) if (!isNaN(m[i])) idx.push(i);
+  const vals = idx.map((i) => m[i]);
+  for (let k = 0; k < idx.length; k++) {
+    const w = []; for (let j = k - 1; j >= 0 && idx[k] - idx[j] <= R; j--) w.push(vals[j]); for (let j = k + 1; j < idx.length && idx[j] - idx[k] <= R; j++) w.push(vals[j]);
+    if (w.length < 8) continue; w.sort((a, b) => a - b); const med = w[w.length >> 1];
+    let v = m[idx[k]]; while (v - med > 8) v -= 12; while (med - v > 8) v += 12; m[idx[k]] = v;
+  }
+  // 2. mediana de 5
+  const sm = new Float32Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    if (isNaN(m[i])) continue; const w = [];
+    for (let j = i - 2; j <= i + 2; j++) if (j >= 0 && j < n && !isNaN(m[j])) w.push(m[j]);
+    if (w.length >= 3) { w.sort((a, b) => a - b); sm[i] = w[w.length >> 1]; }
+  }
+  // 3. me quedo con los tramos estables (notas), no con los pasos entre una y otra
+  const out = new Float32Array(n).fill(NaN), K = 3;
+  for (let i = 0; i < n; i++) {
+    if (isNaN(sm[i])) continue; let lo = Infinity, hi = -Infinity, c = 0;
+    for (let j = i - K; j <= i + K; j++) if (j >= 0 && j < n && !isNaN(sm[j])) { lo = Math.min(lo, sm[j]); hi = Math.max(hi, sm[j]); c++; }
+    if (c >= 5 && hi - lo < 1.3) out[i] = sm[i];
+  }
+  // 4. notas: tramos seguidos; saco los muy cortos y los cortos fuera de la escala
+  const sc = key ? (key.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]) : null;
+  for (let i = 0; i < n;) {
+    if (isNaN(out[i])) { i++; continue; }
+    let j = i; const vals2 = [];
+    while (j < n && !isNaN(out[j]) && Math.abs(out[j] - out[i]) < 1.5) { vals2.push(out[j]); j++; }
+    const dur = (j - i) * hop; vals2.sort((a, b) => a - b); const med = vals2[vals2.length >> 1];
+    const outScale = sc && !sc.includes(((Math.round(med) - key.pc) % 12 + 12) % 12);
+    if (dur < 0.1 || (outScale && dur < 0.3)) for (let k = i; k < j; k++) out[k] = NaN;
+    i = j;
+  }
+  return out;
+}
