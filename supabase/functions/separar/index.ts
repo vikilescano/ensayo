@@ -8,13 +8,19 @@
 //   POST  (json: { reintentar: file })         -> crea el trabajo de nuevo con el modelo de respaldo
 //   GET   ?id=...                              -> estado del trabajo -> { status, voz, pista, error }
 //   GET   ?descargar=https://replicate.delivery/...  -> baja un resultado (por si el navegador no puede directo)
-// Límites para cuidar la plata: SEP_LIMITE_DIA trabajos por día en total (40) y SEP_LIMITE_PERSONA por persona (10).
+// Topes para cuidar la plata (se pueden cambiar con secretos del mismo nombre):
+//   canciones por persona: SEP_PERSONA_DIA (10) por día y SEP_PERSONA_MES (30) por mes
+//   canciones de todo el grupo: SEP_GRUPO_DIA (40) por día y SEP_GRUPO_MES (300) por mes
+//   letras automáticas de todo el grupo: SEP_LETRA_DIA (40) por día
+// "Día" y "mes" son los del calendario de Buenos Aires.
 
 const TOKEN = Deno.env.get("REPLICATE_API_TOKEN") ?? "";
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const LIMITE_DIA = Number(Deno.env.get("SEP_LIMITE_DIA") ?? "40");
-const LIMITE_PERSONA = Number(Deno.env.get("SEP_LIMITE_PERSONA") ?? "10");
+const num = (k: string, d: number) => { const v = Number(Deno.env.get(k)); return Number.isFinite(v) && v > 0 ? v : d; };
+const PERSONA_DIA = num("SEP_PERSONA_DIA", 10), PERSONA_MES = num("SEP_PERSONA_MES", 30);
+const GRUPO_DIA = num("SEP_GRUPO_DIA", 40), GRUPO_MES = num("SEP_GRUPO_MES", 300);
+const LETRA_DIA = num("SEP_LETRA_DIA", 40);
 const MAX_BYTES = 30 * 1024 * 1024;
 
 // Modelo principal (mejor calidad) y de respaldo.
@@ -82,16 +88,30 @@ async function db(path: string, init: RequestInit = {}) {
     headers: { apikey: SB_SERVICE, Authorization: `Bearer ${SB_SERVICE}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
   });
 }
-async function contar(filtro: string) {
-  const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const r = await db(`sep_usos?select=id&created_at=gte.${encodeURIComponent(desde)}${filtro}`, { method: "HEAD", headers: { Prefer: "count=exact" } });
+// comienzo del día o del mes en Buenos Aires (UTC-3), en hora UTC
+function desde(que: "dia" | "mes") {
+  const ar = new Date(Date.now() - 3 * 3600 * 1000);
+  const y = ar.getUTCFullYear(), m = ar.getUTCMonth(), d = que === "dia" ? ar.getUTCDate() : 1;
+  return new Date(Date.UTC(y, m, d, 3, 0, 0)).toISOString();
+}
+async function contar(que: "dia" | "mes", filtro: string) {
+  const r = await db(`sep_usos?select=id&created_at=gte.${encodeURIComponent(desde(que))}${filtro}`, { method: "HEAD", headers: { Prefer: "count=exact" } });
   const rango = r.headers.get("content-range") ?? "*/0";
   return Number(rango.split("/")[1] ?? 0);
 }
-async function controlarCupo(q: string) {
+const CANCIONES = "&modelo=in.(roformer,demucs)";
+async function controlarCupo(q: string, letra = false) {
   if (!SB_SERVICE) return null;
-  if (await contar("") >= LIMITE_DIA) return "Por hoy se usaron todas las separaciones del grupo. Probá mañana o seguí con la versión rápida.";
-  if (await contar(`&quien=eq.${encodeURIComponent(q)}`) >= LIMITE_PERSONA) return `Por hoy ya separaste ${LIMITE_PERSONA} canciones. Probá mañana o seguí con la versión rápida.`;
+  if (letra) {
+    if (await contar("dia", "&modelo=eq.letra") >= LETRA_DIA) return "Por hoy se usaron todas las letras automáticas del grupo. Probá mañana o pegala a mano.";
+    return null;
+  }
+  const yo = `&quien=eq.${encodeURIComponent(q)}`;
+  const [pd, pm, gd, gm] = await Promise.all([contar("dia", CANCIONES + yo), contar("mes", CANCIONES + yo), contar("dia", CANCIONES), contar("mes", CANCIONES)]);
+  if (pd >= PERSONA_DIA) return `Por hoy ya separaste ${PERSONA_DIA} canciones. Probá mañana o seguí con la versión rápida.`;
+  if (pm >= PERSONA_MES) return `Este mes ya separaste ${PERSONA_MES} canciones. El mes que viene se renueva; mientras, podés seguir con la versión rápida.`;
+  if (gd >= GRUPO_DIA) return "Por hoy se usaron todas las separaciones del grupo. Probá mañana o seguí con la versión rápida.";
+  if (gm >= GRUPO_MES) return "Este mes se usaron todas las separaciones del grupo. El mes que viene se renueva; mientras, podés seguir con la versión rápida.";
   return null;
 }
 async function anotar(q: string, id: string, modelo: string) {
@@ -154,8 +174,8 @@ Deno.serve(async (req) => {
         const b = await req.json();
         const file = String(b?.reintentar ?? "");
         if (!file.startsWith("https://api.replicate.com/v1/files/")) return json({ error: "archivo raro" }, 400);
-        const cupo = await controlarCupo(q); if (cupo) return json({ error: cupo, cupo: true }, 429);
-        const id = await crear(RESPALDO, file); await anotar(q, id, RESPALDO);
+        // el reintento es la misma canción: no cuenta para el tope
+        const id = await crear(RESPALDO, file); await anotar(q, id, "respaldo");
         return json({ id, file, modelo: RESPALDO });
       }
       const form = await req.formData();
@@ -164,13 +184,14 @@ Deno.serve(async (req) => {
       if (audio.size > MAX_BYTES) return json({ error: "El archivo es muy grande (máximo 30 MB)." }, 413);
       const dur = Number(form.get("duracion") ?? 0);
       if (dur > 12 * 60) return json({ error: "La canción es muy larga: el máximo es 12 minutos." }, 413);
-      const cupo = await controlarCupo(q); if (cupo) return json({ error: cupo, cupo: true }, 429);
+      const esLetra = String(form.get("tipo") ?? "") === "letra";
+      const cupo = await controlarCupo(q, esLetra); if (cupo) return json({ error: cupo, cupo: true }, 429);
       const up = new FormData();
       up.append("content", audio, audio.name || "cancion.mp3");
       const f = await rep("/files", { method: "POST", body: up });
       const file = f?.urls?.get;
       if (!file) throw new Error("Replicate no devolvió el archivo subido");
-      if (String(form.get("tipo") ?? "") === "letra") {
+      if (esLetra) {
         const id = await crear("letra", file); await anotar(q, id, "letra");
         return json({ id, modelo: "letra" });
       }
