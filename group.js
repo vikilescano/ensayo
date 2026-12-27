@@ -217,5 +217,7 @@ if (G.group && enabled) refresh();
 window.EnsayoGroup = {
   enabled, inGroup: () => !!(enabled && G.group), linked: () => G.linked, unlink: () => { G.linked = null; },
   saveTone, shareTake, groupVideos, addGroupVideo, delGroupVideo, refresh,
+  // sesión anónima para hablar con la función "separar"
+  token: async () => { if (!enabled) return null; const sb = await client(); const { data } = await sb.auth.getSession(); return data.session?.access_token || null; },
 };
 }

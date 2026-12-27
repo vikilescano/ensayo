@@ -1,11 +1,12 @@
 // Ensayo: karaoke, cambio de tono y práctica de canto. Todo corre en el navegador.
 import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16 } from './audio-utils.js';
-import { SERVER_SPACE } from './config.js';
+import { SERVER_SPACE, SUPABASE_URL, SUPABASE_KEY } from './config.js';
+const SEP_FN = SUPABASE_URL && SUPABASE_KEY ? SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/separar' : '';
 import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js';
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '7';
+const APP_VERSION = '8';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -252,6 +253,7 @@ async function loadFile(file, record) {
   updateSepUI();
   applyRaw();
   renderTakes();
+  if (SEP_FN && !S.voc && loadPend(id)) setTimeout(() => { if (S.song?.id === id && !SEP.running) runSeparation(); }, 300);
   if (!S.key) analyze('key', monoOf(S.inst), SR).then((r) => { S.key = r.key; updateKeyUI(); saveMeta({ key: S.key }); }).catch(() => {});
   updateKeyUI();
   if (pendingTone != null) { const t = pendingTone; pendingTone = null; if (t) setSemis(t); }
@@ -292,7 +294,7 @@ function canImproveEarly() { return S.quality === 'rapida'; }
 function updateSepUI() {
   const has = !!S.voc;
   $('vocFader').hidden = !has; $('vocHelp').hidden = !has; $('backFader').hidden = !S.back;
-  $('corosOpt').hidden = has && !canImproveEarly();
+  $('corosOpt').hidden = !!SEP_FN || (has && !canImproveEarly());
   $('sepTag').textContent = has ? (S.quality === 'rapida' ? 'Voz separada (versión rápida)' : 'Voz separada') : 'Con voz original';
   const canImprove = has && S.quality === 'rapida';
   $('sepIdle').hidden = (has && !canImprove) || SEP.running; $('sepRun').hidden = !SEP.running;
@@ -364,19 +366,25 @@ function startWorker(model, ep) {
   });
 }
 $('sepBtn').onclick = () => runSeparation();
+if (SEP_FN) $('corosOpt').hidden = true;
 $('sepCancel').onclick = () => { cancelSeparation(); toast('Separación cancelada.'); };
-function cancelSeparation() { SEP.cancel = true; try { SEP.job?.cancel?.(); } catch {} for (const w of SEP.workers) w.terminate(); SEP.workers = []; if (SEP.running) { SEP.running = false; updateSepUI(); } }
+function cancelSeparation() { SEP.cancel = true; if (S.song) savePend(S.song.id, null); try { SEP.job?.cancel?.(); } catch {} for (const w of SEP.workers) w.terminate(); SEP.workers = []; if (SEP.running) { SEP.running = false; updateSepUI(); } }
 async function runSeparation() {
   if (SEP.running || !S.mix) return;
   const songId = S.song.id;
-  if (SERVER_SPACE && navigator.onLine !== false) {
+  if ((SEP_FN || SERVER_SPACE) && navigator.onLine !== false) {
     SEP.running = true; SEP.cancel = false; updateSepUI();
     let err = null;
-    try { await runServer(songId); SEP.running = false; updateSepUI(); return; }
+    try { await (SEP_FN ? runReplicate(songId) : runServer(songId)); SEP.running = false; updateSepUI(); return; }
     catch (e) { err = e; }
     SEP.running = false; updateSepUI();
     if (SEP.cancel || S.song?.id !== songId) return;
     const msg = String(err && (err.message || err) || '');
+    if (err?.cupo) {
+      const go = await choose('Por hoy no quedan separaciones', msg + ' La versión rápida saca bastante la voz, pero pueden quedar restos.', 'Esperar', 'Seguir con menos calidad');
+      if (!go) return;
+      return runLight(songId);
+    }
     if (/quota|exceeded|cupo/i.test(msg)) {
       const m = msg.match(/(\d+):(\d\d):(\d\d)/); const when = m ? ` en ${+m[1] ? m[1] + ' h ' : ''}${+m[2]} min` : ' mañana';
       const go = await choose('Ya usaste las separaciones gratis de hoy',
@@ -405,7 +413,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=7');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=8');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -441,6 +449,86 @@ async function runServer(songId) {
   $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = false; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
   updateSepUI(); applyRaw();
   toast('Listo: la voz quedó separada. Tocá el micrófono para apagarla y cantar vos encima.', 6500);
+}
+// ---------- separación con Replicate (a través de la función "separar" de Supabase) ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function fnHeaders() {
+  let tok = null; try { tok = await Promise.race([window.EnsayoGroup?.token?.(), sleep(6000).then(() => null)]); } catch {}
+  return { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + (tok || SUPABASE_KEY) };
+}
+async function fnCall(path, init = {}) {
+  const r = await fetch(SEP_FN + path, { ...init, headers: { ...(await fnHeaders()), ...(init.headers || {}) } });
+  let d = null; try { d = await r.json(); } catch {}
+  if (!r.ok || d?.error) { const e = new Error(d?.error || `el servidor respondió ${r.status}`); e.cupo = !!d?.cupo; e.status = r.status; throw e; }
+  return d;
+}
+const pendKey = (id) => 'ensayo.sep.' + id;
+function loadPend(id) { try { const p = JSON.parse(localStorage.getItem(pendKey(id)) || 'null'); return p && Date.now() - p.at < 50 * 60 * 1000 ? p : null; } catch { return null; } }
+function savePend(id, p) { try { p ? localStorage.setItem(pendKey(id), JSON.stringify(p)) : localStorage.removeItem(pendKey(id)); } catch {} }
+async function audioForUpload() {
+  const f = S.song.file;
+  if (f && f.size < 25 * 1024 * 1024 && /\.(mp3|m4a|aac|ogg|opus|flac)$/i.test(f.name || '')) return f;
+  setSep('Preparando la canción…', 0.03);
+  const mp3 = await encodeMp3(S.mix, SR, null, 192);
+  return new File([mp3], 'cancion.mp3', { type: 'audio/mpeg' });
+}
+function silenceRatio(ch) {
+  const x = ch[0], n = 2205, frames = Math.floor(x.length / n); if (!frames) return 0;
+  const rms = []; for (let f = 0; f < frames; f++) { let e = 0; for (let i = f * n; i < (f + 1) * n; i++) e += x[i] * x[i]; rms.push(Math.sqrt(e / n)); }
+  const peak = Math.max(...rms) || 1; return rms.filter((r) => r < peak * 0.01).length / frames;
+}
+async function runReplicate(songId, resume) {
+  let wake = null; try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+  try {
+    let job = resume || loadPend(songId);
+    if (!job) {
+      const up = await audioForUpload(); if (SEP.cancel) throw new Error('cancelled');
+      setSep('Subiendo la canción…', 0.06);
+      const fd = new FormData(); fd.append('audio', up, up.name || 'cancion.mp3'); fd.append('duracion', String(Math.round(S.song.duration || 0)));
+      let d = null;
+      for (let i = 0; i < 3 && !d; i++) { try { d = await fnCall('', { method: 'POST', body: fd }); } catch (e) { if (e.cupo || e.status === 413 || e.status === 400 || i === 2) throw e; await sleep(2000 * (i + 1)); } }
+      job = { ...d, at: Date.now() }; savePend(songId, job);
+    }
+    const t0 = performance.now(), est = 30 + (S.song.duration || 180) * 0.15;
+    let fails = 0, res = null;
+    while (!res) {
+      if (SEP.cancel) throw new Error('cancelled');
+      if (S.song?.id !== songId) return;
+      let st = null;
+      try { st = await fnCall('?id=' + encodeURIComponent(job.id)); fails = 0; }
+      catch (e) { if (++fails > 20) throw e; await sleep(Math.min(15000, 2000 * fails)); continue; }
+      const secs = (performance.now() - t0) / 1000;
+      if (st.status === 'succeeded') { res = st; break; }
+      if (st.status === 'failed' || st.status === 'canceled') {
+        if (job.modelo !== 'demucs' && job.file) {
+          setSep('Probando con el modelo de respaldo…', 0.3);
+          const d = await fnCall('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reintentar: job.file }) });
+          job = { ...d, at: Date.now() }; savePend(songId, job); continue;
+        }
+        throw new Error(st.error || 'el trabajo no terminó');
+      }
+      setSep(st.status === 'starting' ? `Preparando la separación… ${fmt(secs)}` : `Sacando la voz… ${fmt(secs)}. Podés apagar la pantalla: sigue en el servidor.`, Math.min(0.85, 0.1 + 0.75 * secs / est));
+      await sleep(3000);
+    }
+    if (!res.voz) throw new Error('el servidor no devolvió la voz');
+    setSep('Bajando la voz y la pista…', 0.9);
+    const get = async (u) => {
+      try { const r = await fetch(u); if (r.ok) return await decode(await r.blob()); } catch {}
+      const r = await fetch(SEP_FN + '?descargar=' + encodeURIComponent(u), { headers: await fnHeaders() });
+      if (!r.ok) throw new Error('no pude bajar el resultado');
+      return decode(await r.blob());
+    };
+    let [voc, inst] = await Promise.all([get(res.voz), res.pista ? get(res.pista) : null]);
+    // si el servidor no pudo saber cuál es la voz, la elegimos: la voz tiene más silencios que la música
+    if (!res.seguro && inst && silenceRatio(inst) > silenceRatio(voc)) [voc, inst] = [inst, voc];
+    savePend(songId, null);
+    if (S.song?.id !== songId) return;
+    S.quality = 'alta';
+    setVocals(voc, true, inst, null);
+    $('gVoc').value = 100; $('oVoc').textContent = '100'; MUTE.voc = false; MUTE.inst = false; syncMute(); $('mixer').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    updateSepUI(); applyRaw();
+    toast('Listo: la voz quedó separada. Tocá el micrófono para apagarla y cantar vos encima.', 6500);
+  } finally { try { wake?.release(); } catch {} }
 }
 async function runLight(songId) {
   SEP.running = true; SEP.cancel = false; updateSepUI();
@@ -1316,11 +1404,23 @@ $('lyrAutoBtn').onclick = async () => {
   if (!S.voc) return toast('Primero tocá "Sacar la voz": la letra se saca de la voz separada.');
   const b = $('lyrAutoBtn'), note = $('lyrAutoNote'); b.disabled = true;
   let wake = null; try { wake = await navigator.wakeLock?.request('screen'); } catch {}
-  const t0 = performance.now(), tick = setInterval(() => { note.textContent = `Escuchando la voz… ${fmt((performance.now() - t0) / 1000)}. Suele tardar 1 o 2 minutos.`; }, 1000);
+  const t0 = performance.now(), tick = setInterval(() => { note.textContent = `Escuchando la voz… ${fmt((performance.now() - t0) / 1000)}. Suele tardar menos de un minuto.`; }, 1000);
   try {
     note.textContent = 'Preparando la voz…';
     const mp3 = await encodeMp3([monoOf(S.voc)], SR, null, 64);
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=7');
+    let segs = null;
+    if (SEP_FN) {
+      const fd = new FormData(); fd.append('audio', new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })); fd.append('tipo', 'letra'); fd.append('duracion', String(Math.round(S.song.duration || 0)));
+      const d = await fnCall('', { method: 'POST', body: fd });
+      let fails = 0;
+      for (;;) {
+        await sleep(3000);
+        let st; try { st = await fnCall('?id=' + encodeURIComponent(d.id)); fails = 0; } catch (e) { if (++fails > 15) throw e; continue; }
+        if (st.status === 'succeeded') { segs = st.segmentos || []; break; }
+        if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
+      }
+    } else {
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=8');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;
@@ -1328,7 +1428,8 @@ $('lyrAutoBtn').onclick = async () => {
       if (ev.type === 'status' && ev.stage === 'error') throw new Error(typeof ev.message === 'string' ? ev.message : 'error del servidor');
       if (ev.type === 'data') { res = ev.data?.[0]; break; }
     }
-    const segs = res?.segments || [];
+    segs = res?.segments || [];
+    }
     if (!segs.length) throw new Error('no se entendió ninguna palabra');
     $('lyrText').value = segs.map((x) => x.text).join('\n');
     S.lyrSync = segs.map((x) => ({ start: x.start, end: x.end }));
