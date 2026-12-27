@@ -43,7 +43,11 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   }
   if (rows.length < 60) return null;
   const inTune = (r) => Math.abs(r.d) < 0.5;
-  // adornos (melismas, giros cortos): un desvío breve que sale de la nota y vuelve a ella no cuenta como error
+  // desvíos cortos que salen de la nota y vuelven: si pasan por notas de la escala de la canción, quedaron bien
+  // y no cuentan como error; si pasan por notas de afuera, sí cuentan. No se informan en la devolución.
+  const scale = key ? (key.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]) : null;
+  const root = key ? ((key.pc + semis) % 12 + 12) % 12 : 0;
+  const inScale = (r) => !scale || Math.abs(r.d) <= 0.6 || scale.includes(((Math.round(r.y) - root) % 12 + 12) % 12);
   let ornaments = 0;
   for (let i = 0; i < rows.length;) {
     if (inTune(rows[i])) { i++; continue; }
@@ -52,18 +56,11 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
     const before = i > 0 && inTune(rows[i - 1]) && rows[i].t - rows[i - 1].t < 0.15;
     const after = j < rows.length && rows[j].t - rows[j - 1].t < 0.15;
     const maxDev = Math.max(...rows.slice(i, j).map((r) => Math.abs(r.d)));
-    if (dur <= 0.45 && before && after && maxDev <= 3) { ornaments++; for (let k = i; k < j; k++) rows[k].orn = true; }
+    if (dur <= 0.45 && before && after && maxDev <= 3 && rows.slice(i, j).every(inScale)) { ornaments++; for (let k = i; k < j; k++) rows[k].orn = true; }
     i = j;
   }
   const counted = rows.filter((r) => !r.orn);
-  // ¿los adornos usan notas de la escala de la canción? (si sabemos la tonalidad)
-  let ornInScale = null;
-  if (key && ornaments) {
-    const scale = key.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11];
-    const root = ((key.pc + semis) % 12 + 12) % 12;
-    const orn = rows.filter((r) => r.orn && Math.abs(r.d) > 0.6);
-    if (orn.length >= 10) ornInScale = orn.filter((r) => scale.includes(((Math.round(r.y) - root) % 12 + 12) % 12)).length / orn.length;
-  }
+  const ornInScale = null;
   const score = Math.round(100 * counted.filter(inTune).length / Math.max(1, counted.length));
   const near = rows.filter((r) => Math.abs(r.d) < 1.5);
   const bias = near.length ? near.reduce((a, r) => a + r.d, 0) / near.length * 100 : 0; // cents
@@ -93,11 +90,6 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   if (score >= 80) tips.push('Muy afinada en general. Seguí así.');
   else if (score >= 60) tips.push('Bastante afinada. Hay detalles para pulir.');
   else tips.push('Hay varias partes que se van de la melodía; vamos de a poco.');
-  if (ornaments >= 3) {
-    let t = `Hiciste ${ornaments} adornos cortos (giros que salen de la nota y vuelven). No los conté como error.`;
-    if (ornInScale != null) t += ornInScale >= 0.8 ? ' Usan notas de la escala de la canción, así que van con la armonía.' : ornInScale >= 0.6 ? ' La mayoría usa notas de la escala; algunos pasan por notas de afuera, que pueden sonar raras.' : ' Varios pasan por notas que no son de la escala de la canción: probá adornos más cortos o con notas vecinas.';
-    tips.push(t + ' Si cambiás una nota a propósito y la sostenés, eso sí lo cuento, porque no puedo saber si fue a propósito.');
-  }
   if (bias < -22) { tips.push(`Tendés a quedarte un poco abajo de la nota (unos ${Math.round(-bias)} centésimos). Apoyá más el aire y pensá la nota "desde arriba".`); exercises.push('Staccato "ja"'); needs.push('calante'); }
   else if (bias > 22) { tips.push(`Tendés a pasarte un poco arriba de la nota (unos ${Math.round(bias)} centésimos). Aflojá la fuerza en las notas largas.`); exercises.push('Nota larga y pareja'); needs.push('alto'); }
   if (accHigh != null && accHigh < accAll - 0.12) {

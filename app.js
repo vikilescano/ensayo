@@ -2,12 +2,12 @@
 import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16 } from './audio-utils.js';
 import { SERVER_SPACE, SUPABASE_URL, SUPABASE_KEY } from './config.js';
 const SEP_FN = SUPABASE_URL && SUPABASE_KEY ? SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/separar' : '';
-import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js';
-import { buildHarmonies, synthHarmony } from './harmony.js?v=12';
+import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=13';
+import { buildHarmonies, synthHarmony } from './harmony.js?v=13';
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -428,7 +428,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=12');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=13');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -1511,7 +1511,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=12');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=13');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;
