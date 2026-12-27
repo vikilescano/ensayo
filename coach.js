@@ -26,7 +26,7 @@ export function suggestKey(guideMidi, range) {
 }
 
 /** take: {hop, midi} of the recording; guide: {hop, midi} of the song's voice. */
-export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, range = null } = {}) {
+export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, range = null, key = null } = {}) {
   const rows = [];
   let guideVoiced = 0, sung = 0;
   for (let i = 0; i < take.midi.length; i++) {
@@ -56,6 +56,14 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
     i = j;
   }
   const counted = rows.filter((r) => !r.orn);
+  // ¿los adornos usan notas de la escala de la canción? (si sabemos la tonalidad)
+  let ornInScale = null;
+  if (key && ornaments) {
+    const scale = key.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11];
+    const root = ((key.pc + semis) % 12 + 12) % 12;
+    const orn = rows.filter((r) => r.orn && Math.abs(r.d) > 0.6);
+    if (orn.length >= 10) ornInScale = orn.filter((r) => scale.includes(((Math.round(r.y) - root) % 12 + 12) % 12)).length / orn.length;
+  }
   const score = Math.round(100 * counted.filter(inTune).length / Math.max(1, counted.length));
   const near = rows.filter((r) => Math.abs(r.d) < 1.5);
   const bias = near.length ? near.reduce((a, r) => a + r.d, 0) / near.length * 100 : 0; // cents
@@ -85,7 +93,11 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   if (score >= 80) tips.push('Muy afinada en general. Seguí así.');
   else if (score >= 60) tips.push('Bastante afinada. Hay detalles para pulir.');
   else tips.push('Hay varias partes que se van de la melodía; vamos de a poco.');
-  if (ornaments >= 3) tips.push(`Hiciste ${ornaments} adornos cortos (giros que salen de la nota y vuelven). No los conté como error. Si cambiás una nota a propósito y la sostenés, eso sí lo cuento, porque no puedo saber si fue a propósito.`);
+  if (ornaments >= 3) {
+    let t = `Hiciste ${ornaments} adornos cortos (giros que salen de la nota y vuelven). No los conté como error.`;
+    if (ornInScale != null) t += ornInScale >= 0.8 ? ' Usan notas de la escala de la canción, así que van con la armonía.' : ornInScale >= 0.6 ? ' La mayoría usa notas de la escala; algunos pasan por notas de afuera, que pueden sonar raras.' : ' Varios pasan por notas que no son de la escala de la canción: probá adornos más cortos o con notas vecinas.';
+    tips.push(t + ' Si cambiás una nota a propósito y la sostenés, eso sí lo cuento, porque no puedo saber si fue a propósito.');
+  }
   if (bias < -22) { tips.push(`Tendés a quedarte un poco abajo de la nota (unos ${Math.round(-bias)} centésimos). Apoyá más el aire y pensá la nota "desde arriba".`); exercises.push('Staccato "ja"'); needs.push('calante'); }
   else if (bias > 22) { tips.push(`Tendés a pasarte un poco arriba de la nota (unos ${Math.round(bias)} centésimos). Aflojá la fuerza en las notas largas.`); exercises.push('Nota larga y pareja'); needs.push('alto'); }
   if (accHigh != null && accHigh < accAll - 0.12) {
@@ -103,7 +115,7 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   else worst = null;
   // puntaje para comparar canciones: afinación general (60%), notas altas (25%) y estabilidad (15%)
   const points = Math.max(0, Math.min(100, Math.round(0.6 * score + 25 * (accHigh != null ? accHigh : accAll) + 0.15 * Math.max(0, 100 - wobble * 2))));
-  return { score, points, ornaments, bias, accHigh, accLow, wobble, worst, tips, exercises: [...new Set(exercises)], needs, suggestShift };
+  return { score, points, ornaments, ornInScale, bias, accHigh, accLow, wobble, worst, tips, exercises: [...new Set(exercises)], needs, suggestShift };
 }
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 

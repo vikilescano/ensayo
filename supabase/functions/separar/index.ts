@@ -6,11 +6,12 @@
 //   POST  (multipart: audio, duracion)        -> sube el audio a Replicate y crea el trabajo -> { id, file, modelo }
 //   POST  (multipart: audio, tipo=letra)      -> crea el trabajo de letra automática con la voz -> { id }
 //   POST  (json: { reintentar: file })         -> crea el trabajo de nuevo con el modelo de respaldo
+//   GET   ?uso=1                              -> cuántas canciones separó el grupo este mes -> { mes, tope }
 //   GET   ?id=...                              -> estado del trabajo -> { status, voz, pista, error }
 //   GET   ?descargar=https://replicate.delivery/...  -> baja un resultado (por si el navegador no puede directo)
 // Topes para cuidar la plata (se pueden cambiar con secretos del mismo nombre):
 //   canciones por persona: SEP_PERSONA_DIA (10) por día y SEP_PERSONA_MES (30) por mes
-//   canciones de todo el grupo: SEP_GRUPO_DIA (40) por día y SEP_GRUPO_MES (300) por mes
+//   canciones de todo el grupo: SEP_GRUPO_DIA (40) por día y SEP_GRUPO_MES (30) por mes
 //   letras automáticas de todo el grupo: SEP_LETRA_DIA (40) por día
 // "Día" y "mes" son los del calendario de Buenos Aires.
 
@@ -19,7 +20,7 @@ const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const num = (k: string, d: number) => { const v = Number(Deno.env.get(k)); return Number.isFinite(v) && v > 0 ? v : d; };
 const PERSONA_DIA = num("SEP_PERSONA_DIA", 10), PERSONA_MES = num("SEP_PERSONA_MES", 30);
-const GRUPO_DIA = num("SEP_GRUPO_DIA", 40), GRUPO_MES = num("SEP_GRUPO_MES", 300);
+const GRUPO_DIA = num("SEP_GRUPO_DIA", 40), GRUPO_MES = num("SEP_GRUPO_MES", 30);
 const LETRA_DIA = num("SEP_LETRA_DIA", 40);
 const MAX_BYTES = 30 * 1024 * 1024;
 
@@ -114,9 +115,13 @@ async function controlarCupo(q: string, letra = false) {
   if (gm >= GRUPO_MES) return "Este mes se usaron todas las separaciones del grupo. El mes que viene se renueva; mientras, podés seguir con la versión rápida.";
   return null;
 }
-async function anotar(q: string, id: string, modelo: string) {
+async function anotar(q: string, id: string, modelo: string, nombre = "") {
   if (!SB_SERVICE) return;
-  await db("sep_usos", { method: "POST", body: JSON.stringify({ quien: q, prediccion: id, modelo }) }).catch(() => {});
+  const fila: Record<string, string> = { quien: q, prediccion: id, modelo };
+  if (nombre) fila.nombre = nombre;
+  const r = await db("sep_usos", { method: "POST", body: JSON.stringify(fila) }).catch(() => null);
+  // si la tabla todavía no tiene la columna "nombre", anotamos sin el nombre
+  if (r && !r.ok && nombre) await db("sep_usos", { method: "POST", body: JSON.stringify({ quien: q, prediccion: id, modelo }) }).catch(() => {});
 }
 
 // de la salida del modelo, cuál es la voz y cuál la pista
@@ -150,6 +155,9 @@ Deno.serve(async (req) => {
       const r = await fetch(u.href);
       if (!r.ok || !r.body) return json({ error: `no se pudo bajar (${r.status})` }, 502);
       return new Response(r.body, { headers: { ...CORS, "Content-Type": r.headers.get("content-type") ?? "audio/mpeg" } });
+    }
+    if (req.method === "GET" && url.searchParams.get("uso")) {
+      return json({ mes: SB_SERVICE ? await contar("mes", CANCIONES) : null, tope: GRUPO_MES });
     }
     if (req.method === "GET" && url.searchParams.get("id")) {
       const id = url.searchParams.get("id")!;
@@ -185,6 +193,7 @@ Deno.serve(async (req) => {
       const dur = Number(form.get("duracion") ?? 0);
       if (dur > 12 * 60) return json({ error: "La canción es muy larga: el máximo es 12 minutos." }, 413);
       const esLetra = String(form.get("tipo") ?? "") === "letra";
+      const nombre = String(form.get("nombre") ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
       const cupo = await controlarCupo(q, esLetra); if (cupo) return json({ error: cupo, cupo: true }, 429);
       const up = new FormData();
       up.append("content", audio, audio.name || "cancion.mp3");
@@ -192,14 +201,15 @@ Deno.serve(async (req) => {
       const file = f?.urls?.get;
       if (!file) throw new Error("Replicate no devolvió el archivo subido");
       if (esLetra) {
-        const id = await crear("letra", file); await anotar(q, id, "letra");
+        const id = await crear("letra", file); await anotar(q, id, "letra", nombre);
         return json({ id, modelo: "letra" });
       }
       let modelo = PRINCIPAL, id: string;
       try { id = await crear(PRINCIPAL, file); }
       catch (e) { console.error("principal falló al crear:", e); modelo = RESPALDO; id = await crear(RESPALDO, file); }
-      await anotar(q, id, modelo);
-      return json({ id, file, modelo });
+      await anotar(q, id, modelo, nombre);
+      const usadas = SB_SERVICE ? await contar("mes", CANCIONES) : null;
+      return json({ id, file, modelo, quedan: usadas == null ? null : Math.max(0, GRUPO_MES - usadas), tope: GRUPO_MES });
     }
     return json({ error: "pedido no reconocido" }, 400);
   } catch (e) {

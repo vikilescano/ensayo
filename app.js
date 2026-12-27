@@ -6,7 +6,7 @@ import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeed
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -259,6 +259,7 @@ async function loadFile(file, record) {
     if (rec.key) S.key = rec.key;
   } else if (!rec) {
     idbPut('songs', { id, name: S.song.name, addedAt: Date.now(), duration: S.song.duration, file });
+    try { navigator.storage?.persist?.(); } catch {}
   }
   updateSepUI();
   applyRaw();
@@ -423,7 +424,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=9');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=10');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -494,10 +495,11 @@ async function runReplicate(songId, resume) {
     if (!job) {
       const up = await audioForUpload(); if (SEP.cancel) throw new Error('cancelled');
       setSep('Subiendo la canción…', 0.06);
-      const fd = new FormData(); fd.append('audio', up, up.name || 'cancion.mp3'); fd.append('duracion', String(Math.round(S.song.duration || 0)));
+      const fd = new FormData(); fd.append('audio', up, up.name || 'cancion.mp3'); fd.append('duracion', String(Math.round(S.song.duration || 0))); try { const nm = window.EnsayoGroup?.myName?.(); if (nm) fd.append('nombre', nm); } catch {}
       let d = null;
       for (let i = 0; i < 3 && !d; i++) { try { d = await fnCall('', { method: 'POST', body: fd }); } catch (e) { if (e.cupo || e.status === 413 || e.status === 400 || i === 2) throw e; await sleep(2000 * (i + 1)); } }
       job = { ...d, at: Date.now() }; savePend(songId, job);
+      if (d.quedan != null && d.quedan <= 5) toast(d.quedan ? `Este mes le quedan ${d.quedan} separaciones al grupo (de ${d.tope}).` : `Con esta canción el grupo usó las ${d.tope} separaciones del mes.`, 6000);
     }
     const t0 = performance.now(), est = 30 + (S.song.duration || 180) * 0.15;
     let fails = 0, res = null;
@@ -951,7 +953,7 @@ async function trialResult(pcm, sr, startPos) {
   openSheet('toneSheet'); const out = $('suggestOut'); out.textContent = 'Escuchando tu prueba…';
   try {
     const tr = await analyze('pitch', pcm, sr);
-    const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, S.guide, { startPos, speed: S.speed, semis: S.semis, range: loadRange() });
+    const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, S.guide, { startPos, speed: S.speed, semis: S.semis, range: loadRange(), key: S.key });
     if (!r) { out.textContent = 'No te escuché lo suficiente. Probá de nuevo cantando más fuerte o más cerca del celular.'; return; }
     const prevBest = await saveSongScore(r.points, S.semis, 'prueba');
     let shift = 0, why;
@@ -970,7 +972,7 @@ async function coachTake(t) {
   try {
     const pcm = await takePcm(t);
     const tr = await analyze('pitch', pcm.slice(), t.sr);
-    const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, S.guide, { startPos: t.startPos, speed: t.speed || 1, semis: t.semis || 0, range: loadRange() });
+    const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, S.guide, { startPos: t.startPos, speed: t.speed || 1, semis: t.semis || 0, range: loadRange(), key: S.key });
     if (!r) { box.textContent = 'No te escuché lo suficiente para darte una devolución. Probá acercar el celular o cantar más fuerte.'; return; }
     recordNeeds(r.needs);
     const prevBest = await saveSongScore(r.points, t.semis, 'toma');
@@ -1426,6 +1428,7 @@ function renderLyrics() {
   $('lyrAutoBtn').disabled = !S.voc;
 }
 function openLyrics() { $('lyrAutoBtn').disabled = !S.voc; $('lyrAutoNote').textContent = S.voc ? 'La app escucha la voz separada y escribe la letra con el momento de cada renglón, como Moises. Puede tener errores: después la corregís.' : 'Para sacarla automáticamente, primero tocá "Sacar la voz".'; $('lyrText').value = S.lyrics || ''; $('lyrYt').value = S.yt ? 'https://youtu.be/' + S.yt : ''; $('lyrAuto').checked = S.lyrAuto !== false; openSheet('lyrSheet'); }
+$('mp3Help').onclick = (e) => { e.preventDefault(); $('mp3Steps').hidden = !$('mp3Steps').hidden; };
 $('lyrBtn').onclick = openLyrics; $('lyrAdd').onclick = openLyrics;
 $('lyrAutoBtn').onclick = async () => {
   if (!S.voc) return toast('Primero tocá "Sacar la voz": la letra se saca de la voz separada.');
@@ -1447,7 +1450,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=9');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=10');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;

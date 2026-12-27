@@ -114,6 +114,8 @@ textarea.lyrtext{width:100%;min-height:38vh;font:500 17px/1.45 Archivo;padding:1
 .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .tools .btn{min-height:46px;font-size:14px;padding:0 4px}
 .guide{font:800 22px Archivo;text-align:center;margin:4px 0;color:var(--red2)}
+.helplink{display:block;margin-top:6px;text-align:center;color:var(--mute);text-decoration:underline}
+.mp3steps{text-align:left;margin:6px 0 0;padding-left:20px}
 .loopbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px;border-radius:14px;background:var(--panel)}
 .loopbar b{flex:1 1 100%;font:600 15px Archivo}
 .loopbar .chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -200,6 +202,13 @@ footer a{color:inherit}
       <div id="drop" class="addrow">
         <label class="btn primary addbtn" for="file">＋ Agregar canción</label>
         <input id="file" class="sr" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac">
+        <a href="#" class="note helplink" id="mp3Help">¿Cómo agrego un MP3?</a>
+        <ol class="note mp3steps" id="mp3Steps" hidden>
+          <li>Tocá "Agregar canción".</li>
+          <li>Se abre la lista de archivos de tu celu. Buscá la canción en Descargas, en Audio o Música, o en Drive.</li>
+          <li>Si te la mandaron por WhatsApp, primero abrila en el chat, tocá los 3 puntitos y "Guardar" o "Compartir", y guardala en tu celu.</li>
+          <li>Tocá la canción y listo: queda guardada en Ensayo.</li>
+        </ol>
       </div>
       <div class="row" id="libSortRow" hidden><span class="note">Ordenar:</span><select id="libSort" class="gin" style="width:auto;flex:1" aria-label="Ordenar canciones"><option value="recent">Últimas agregadas</option><option value="score">Mejor puntaje primero</option></select></div>
       <ul class="lib" id="lib"></ul>
@@ -490,7 +499,7 @@ footer a{color:inherit}
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 <script type="module" src="group.js"></script>
 </body>
 </html>
