@@ -116,6 +116,12 @@ textarea.lyrtext{width:100%;min-height:38vh;font:500 17px/1.45 Archivo;padding:1
 .guide{font:800 22px Archivo;text-align:center;margin:4px 0;color:var(--red2)}
 .helplink{display:block;margin-top:6px;text-align:center;color:var(--mute);text-decoration:underline}
 .mp3steps{text-align:left;margin:6px 0 0;padding-left:20px}
+.harmlist{display:grid;gap:10px}
+.harmrow{background:var(--panel);border-radius:14px;padding:12px;display:grid;gap:6px}
+.harmrow b{font:700 17px Archivo}
+.harmrow[aria-current=true]{outline:2px solid var(--red)}
+.harmtag{border:0;cursor:pointer;background:var(--red);color:#fff}
+.dlrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .loopbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px;border-radius:14px;background:var(--panel)}
 .loopbar b{flex:1 1 100%;font:600 15px Archivo}
 .loopbar .chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -219,7 +225,7 @@ footer a{color:inherit}
       <div id="linkBar" class="linkbar" hidden><span id="linkText"></span><button class="btn small" id="linkClose">Dejar de vincular</button></div>
       <div class="ptop">
         <h2 id="songName">Canción</h2>
-        <div class="tags"><span class="tag" id="keyTag">Tonalidad: analizando…</span><span class="tag" id="sepTag">Con voz original</span></div>
+        <div class="tags"><span class="tag" id="keyTag">Tonalidad: analizando…</span><span class="tag" id="sepTag">Con voz original</span><button class="tag harmtag" id="harmTag" hidden>Armonía</button></div>
       </div>
       <div class="stage">
         <canvas id="lane" hidden aria-hidden="true"></canvas>
@@ -242,6 +248,7 @@ footer a{color:inherit}
 
       <section class="mixer" id="mixer" aria-label="Mezcla">
         <div class="strip" id="vocFader" hidden><button class="mute" id="mVoc" aria-pressed="true" aria-label="Activar la voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input type="range" id="gVoc" min="0" max="120" value="100" aria-label="Volumen de la voz"><output id="oVoc">100</output></div>
+        <div class="strip" id="harmFader" hidden><button class="mute" id="mHarm" aria-pressed="false" aria-label="Silenciar la armonía"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17V6l12-2v11"/><circle cx="4" cy="17" r="2"/><circle cx="16" cy="15" r="2"/><path d="M6 10l12-2"/></svg></button><input type="range" id="gHarm" min="0" max="120" value="70" aria-label="Volumen de la armonía"><output id="oHarm">70</output></div>
         <div class="strip" id="backFader" hidden><button class="mute" id="mBack" aria-pressed="false" aria-label="Silenciar los coros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg></button><input type="range" id="gBack" min="0" max="120" value="100" aria-label="Volumen de los coros"><output id="oBack">100</output></div>
         <div class="strip"><button class="mute" id="mInst" aria-pressed="false" aria-label="Silenciar la música"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button><input type="range" id="gInst" min="0" max="120" value="100" aria-label="Volumen de la música"><output id="oInst">100</output></div>
         <p class="note" id="vocHelp" hidden>Tocá el micrófono para apagar la voz y cantar vos encima (karaoke). Cuando un ícono aparece tachado, esa parte está apagada.</p>
@@ -269,10 +276,10 @@ footer a{color:inherit}
       <div class="tools">
         <button class="btn" id="lyrBtn">Letra</button>
         <button class="btn" id="loopBtn" aria-pressed="false">Repetir</button>
+        <button class="btn" id="harmBtn">Armonías</button>
         <button class="btn" id="takesBtn">Mis tomas</button>
-        <button class="btn" id="dlTrack">Descargar</button>
       </div>
-      <p class="note" id="dlNote"></p>
+      <p class="note dlrow"><button class="btn small" id="dlTrack">Descargar la pista</button> <span id="dlNote"></span></p>
       <p class="note" id="devNote"></p>
       <button id="newSong" hidden></button>
     </div>
@@ -402,6 +409,7 @@ footer a{color:inherit}
         <li>Tocá el <b>micrófono</b> para escuchar o silenciar la voz, y la <b>nota musical</b> para la música.</li>
         <li>Abajo a la derecha, el botón de <b>Tono</b> sube o baja la canción. Ahí también está <b>Sugerime un tono</b> y <b>Probar cantando</b>.</li>
         <li>Tocá <b>Grabar</b> para grabarte encima. En <b>Mis tomas</b> está la <b>Devolución</b> con consejos.</li>
+        <li>En <b>Armonías</b> tenés 4 segundas voces para dúos y coros. Tocá <b>Escuchar</b>, elegí una con <b>Practicar esta</b> y grabate: el puntaje compara con esa voz.</li>
       </ol></article>
       <article><h3>Calentar y medir tu voz</h3><ol>
         <li>En <b>Calentar</b>, pestaña <b>Mi voz</b>, tocá <b>Medir mi registro</b>: hacés dos sirenas suaves de grave a agudo.</li>
@@ -480,6 +488,17 @@ footer a{color:inherit}
   </div>
 </div>
 
+<div class="sheetbg" id="harmSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="harmTitle">
+    <div class="grab"></div>
+    <h2 id="harmTitle">Armonías</h2>
+    <p class="note" id="harmIntro">Elegí una segunda voz para cantar junto con la principal. Escuchala primero: suena suave, como un piano, encima de la canción.</p>
+    <div class="harmlist" id="harmList"></div>
+    <button class="btn" id="harmOff" hidden>Volver a practicar la melodía</button>
+    <button class="btn" data-close>Cerrar</button>
+  </div>
+</div>
+
 <div class="sheetbg" id="takesSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="takesTitle">
     <div class="grab"></div>
@@ -499,7 +518,7 @@ footer a{color:inherit}
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 <script type="module" src="group.js"></script>
 </body>
 </html>

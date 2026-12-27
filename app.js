@@ -3,10 +3,11 @@ import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16 } from './au
 import { SERVER_SPACE, SUPABASE_URL, SUPABASE_KEY } from './config.js';
 const SEP_FN = SUPABASE_URL && SUPABASE_KEY ? SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/separar' : '';
 import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js';
+import { buildHarmonies, synthHarmony } from './harmony.js?v=12';
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -118,15 +119,16 @@ const S = {
   key: null,           // {pc, mode}
   guide: null,         // {hop, midi}
   semis: 0, speed: 1, formants: true,
+  harms: null, harm: null, bufHarm: null, // armonías sugeridas y la elegida
   bufInst: null, bufVoc: null, bufBack: null, ratio: 1, // current rendered AudioBuffers + time ratio (1/speed)
   peaks: null,
 };
 
 // ---------- player ----------
-const P = { playing: false, srcs: [], gInst: null, gVoc: null, gBack: null, startCtx: 0, startBuf: 0, loop: false, A: 0, B: 0, pos: 0, onEnd: null };
-const MUTE = { inst: false, voc: false, back: false };
+const P = { playing: false, srcs: [], gInst: null, gVoc: null, gBack: null, gHarm: null, startCtx: 0, startBuf: 0, loop: false, A: 0, B: 0, pos: 0, onEnd: null };
+const MUTE = { inst: false, voc: false, back: false, harm: false };
 function syncMute() {
-  for (const [k, id, row, name] of [['inst', 'mInst', 'gInst', 'la música'], ['voc', 'mVoc', 'vocFader', 'la voz'], ['back', 'mBack', 'backFader', 'los coros']]) {
+  for (const [k, id, row, name] of [['inst', 'mInst', 'gInst', 'la música'], ['voc', 'mVoc', 'vocFader', 'la voz'], ['back', 'mBack', 'backFader', 'los coros'], ['harm', 'mHarm', 'harmFader', 'la armonía']]) {
     const b = $(id); b.setAttribute('aria-pressed', MUTE[k]);
     b.setAttribute('aria-label', (MUTE[k] ? 'Activar ' : 'Silenciar ') + name);
     b.closest('.strip').classList.toggle('off', MUTE[k]);
@@ -135,13 +137,14 @@ function syncMute() {
   $('mixHint').textContent = hint;
   if (P.gInst) gains();
 }
-for (const [k, id] of [['inst', 'mInst'], ['voc', 'mVoc'], ['back', 'mBack']]) $(id).onclick = () => { MUTE[k] = !MUTE[k]; syncMute(); };
+for (const [k, id] of [['inst', 'mInst'], ['voc', 'mVoc'], ['back', 'mBack'], ['harm', 'mHarm']]) $(id).onclick = () => { MUTE[k] = !MUTE[k]; syncMute(); };
 function gains() {
   audio();
-  if (!P.gInst) { P.gInst = ctx.createGain(); P.gVoc = ctx.createGain(); P.gBack = ctx.createGain(); P.gInst.connect(master); P.gVoc.connect(master); P.gBack.connect(master); }
+  if (!P.gInst) { P.gInst = ctx.createGain(); P.gVoc = ctx.createGain(); P.gBack = ctx.createGain(); P.gHarm = ctx.createGain(); P.gInst.connect(master); P.gVoc.connect(master); P.gBack.connect(master); P.gHarm.connect(master); }
   P.gInst.gain.value = MUTE.inst ? 0 : $('gInst').value / 100;
   P.gVoc.gain.value = S.bufVoc && !MUTE.voc ? $('gVoc').value / 100 : 0;
   P.gBack.gain.value = S.bufBack && !MUTE.back ? $('gBack').value / 100 : 0;
+  P.gHarm.gain.value = S.bufHarm && !MUTE.harm ? $('gHarm').value / 100 : 0;
 }
 function songPos() {
   if (!P.playing) return P.pos;
@@ -155,7 +158,7 @@ function play(at = songPos(), when = 0) {
   if (P.loop && (at < P.A || at >= P.B)) at = P.A;
   if (at >= S.song.duration - 0.05) at = 0;
   const t = when || ctx.currentTime + 0.03, off = at * S.ratio;
-  for (const [buf, g] of [[S.bufInst, P.gInst], [S.bufVoc, P.gVoc], [S.bufBack, P.gBack]]) {
+  for (const [buf, g] of [[S.bufInst, P.gInst], [S.bufVoc, P.gVoc], [S.bufBack, P.gBack], [S.bufHarm, P.gHarm]]) {
     if (!buf) continue;
     const s = ctx.createBufferSource(); s.buffer = buf; s.connect(g);
     if (P.loop) { s.loop = true; s.loopStart = P.A * S.ratio; s.loopEnd = P.B * S.ratio; }
@@ -174,7 +177,7 @@ function syncPlayBtn() { const b = $('play'); b.textContent = P.playing ? '❚�
 $('play').onclick = () => { audio(); if (P.playing) { if (R.on) stopRecording(); else pause(); } else play(); };
 $('back').onclick = () => seek(songPos() - 5);
 $('fwd').onclick = () => seek(songPos() + 5);
-for (const [id, out] of [['gInst', 'oInst'], ['gVoc', 'oVoc'], ['gBack', 'oBack']]) $(id).oninput = () => { $(out).textContent = $(id).value; if (P.gInst) gains(); };
+for (const [id, out] of [['gInst', 'oInst'], ['gVoc', 'oVoc'], ['gBack', 'oBack'], ['gHarm', 'oHarm']]) $(id).oninput = () => { $(out).textContent = $(id).value; if (P.gInst) gains(); };
 $('loopBtn').onclick = () => { if (P.loop) return setLoop(false); const t = songPos(); setLoop(true, Math.max(0, t - 1), Math.min(S.song.duration, t + 11)); if (!P.playing) play(P.A); };
 $('loopOff').onclick = () => { setLoop(false); if (S.speed !== 1) setSpeedTo(1); };
 for (const c of document.querySelectorAll('#loopBar [data-sp]')) c.onclick = () => setSpeedTo(+c.dataset.sp / 100);
@@ -209,7 +212,7 @@ function showPlayer(on) {
 }
 $('backHome').onclick = () => { if (R.on) stopRecording(); pause(); showPlayer(false); };
 function openSheet(id) { const el = $(id); el.hidden = false; }
-function closeSheets() { for (const el of document.querySelectorAll('.sheetbg')) el.hidden = true; }
+let closeSheets = function () { for (const el of document.querySelectorAll('.sheetbg')) el.hidden = true; };
 for (const el of document.querySelectorAll('.sheetbg')) el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) closeSheets(); });
 $('toneBtn').onclick = () => { renderScale(); openSheet('toneSheet'); };
 $('takesBtn').onclick = () => { renderTakes(); openSheet('takesSheet'); };
@@ -243,7 +246,7 @@ async function loadFile(file, record) {
   const id = record?.id || await fileId(file);
   S.song = { id, name: $('songName').textContent, file, duration: S.mix[0].length / SR };
   S.voc = null; S.back = null; S.inst = S.mix; S.guide = null; S.quality = null; S.key = null; S.bufInst = S.bufVoc = null;
-  S.semis = 0; S.speed = 1; S.bufBack = null; $('stOut').textContent = '0'; MUTE.voc = false; MUTE.inst = false; $('coach').hidden = true; $('speed').value = 100; $('oSpeed').textContent = '100%';
+  S.semis = 0; S.speed = 1; S.bufBack = null; S.harms = null; S.harm = null; S.bufHarm = null; $('harmTag').hidden = true; $('harmFader').hidden = true; $('stOut').textContent = '0'; MUTE.voc = false; MUTE.inst = false; $('coach').hidden = true; $('speed').value = 100; $('oSpeed').textContent = '100%';
   P.pos = 0; P.loop = false; P.A = P.B = 0; setLoop(false); trail.length = 0;
   computePeaks();
   const rec = record || await idbGet('songs', id);
@@ -283,8 +286,8 @@ function setVocals(v, fresh, inst, back) {
   else { S.inst = [new Float32Array(n), new Float32Array(n)]; for (let c = 0; c < 2; c++) { const m = S.mix[c], vv = S.voc[c], o = S.inst[c]; for (let i = 0; i < n; i++) o[i] = m[i] - vv[i]; } }
   v = S.voc;
   if (fresh) {
-    analyze('pitch', monoOf(v), SR).then((r) => { S.guide = { hop: r.hop, midi: r.midi }; saveMeta({ guideHop: r.hop, guideMidi: new Blob([r.midi]) }); }).catch(() => {});
-    analyze('key', monoOf(S.inst), SR).then((r) => { S.key = r.key; updateKeyUI(); saveMeta({ key: r.key }); }).catch(() => {});
+    analyze('pitch', monoOf(v), SR).then((r) => { S.guide = { hop: r.hop, midi: r.midi }; S.harms = null; saveMeta({ guideHop: r.hop, guideMidi: new Blob([r.midi]) }); }).catch(() => {});
+    analyze('key', monoOf(S.inst), SR).then((r) => { S.key = r.key; S.harms = null; updateKeyUI(); saveMeta({ key: r.key }); }).catch(() => {});
     const meta = { vocL: new Blob([toI16(v[0])]), vocR: new Blob([toI16(v[1])]), quality: S.quality, instL: null, instR: null };
     if (inst) { meta.instL = new Blob([toI16(S.inst[0])]); meta.instR = new Blob([toI16(S.inst[1])]); }
     meta.backL = S.back ? new Blob([toI16(S.back[0])]) : null; meta.backR = S.back ? new Blob([toI16(S.back[1])]) : null;
@@ -298,6 +301,7 @@ function applyRaw() {
 function swapBuffers(inst, voc, ratio, back) {
   const t = songPos(), was = P.playing;
   S.bufInst = toBuffer(inst); S.bufVoc = voc ? toBuffer(voc) : null; S.bufBack = back ? toBuffer(back) : null; S.ratio = ratio;
+  S.bufHarm = harmBuffer();
   if (was) play(t); else P.pos = t;
   gains();
 }
@@ -424,7 +428,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=11');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=12');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -768,7 +772,7 @@ async function stopRecording() {
   if (R.trial) { R.trial = false; R.stopAt = 0; if (!monitor) micOff(); $('scoreBox').hidden = !monitor; return trialResult(pcm, sr, R.startPos); }
   // normalize gently
   let pk = 0; for (const v of pcm) pk = Math.max(pk, Math.abs(v)); if (pk > 0.02 && pk < 0.7) { const g = 0.7 / pk; for (let i = 0; i < len; i++) pcm[i] *= g; }
-  const take = { songId: S.song.id, at: Date.now(), sr, pcm, startPos: R.startPos, semis: S.semis, speed: S.speed, score: Sc.n > 20 ? Math.round(100 * Sc.hit / Sc.n) : null };
+  const take = { songId: S.song.id, at: Date.now(), sr, pcm, startPos: R.startPos, semis: S.semis, speed: S.speed, harm: S.harm?.id || null, score: Sc.n > 20 ? Math.round(100 * Sc.hit / Sc.n) : null };
   // se guarda comprimida en MP3 (un tema de 5 minutos ocupa unos 5 MB en vez de 60)
   const mp3 = await encodeMp3([pcm], sr, null, 128).catch(() => null);
   const id = await idbPut('takes', mp3 ? { ...take, pcm: undefined, mp3 } : { ...take, pcm: new Blob([pcm]) });
@@ -974,14 +978,16 @@ async function coachTake(t) {
   try {
     const pcm = await takePcm(t);
     const tr = await analyze('pitch', pcm.slice(), t.sr);
-    const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, S.guide, { startPos: t.startPos, speed: t.speed || 1, semis: t.semis || 0, range: loadRange(), key: S.key });
+    let G = S.guide;
+    if (t.harm) { const h = getHarms()?.find((x) => x.id === t.harm); if (h) G = { hop: S.guide.hop, midi: h.midi }; }
+    const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, G, { startPos: t.startPos, speed: t.speed || 1, semis: t.semis || 0, range: loadRange(), key: S.key });
     if (!r) { box.textContent = 'No te escuché lo suficiente para darte una devolución. Probá acercar el celular o cantar más fuerte.'; return; }
     recordNeeds(r.needs);
     const prevBest = await saveSongScore(r.points, t.semis, 'toma');
     if (t.id != null && typeof t.id === 'number') { try { const rec = await idbGet('takes', t.id); if (rec) { rec.points = r.points; await idbPut('takes', rec); } } catch {} }
     t.points = r.points; renderTakes();
     box.textContent = '';
-    const h = document.createElement('h3'); h.textContent = `Puntaje ${r.points} de 100 · ${scoreWord(r.points)}`;
+    const h = document.createElement('h3'); h.textContent = (t.harm ? 'Armonía · ' : '') + `Puntaje ${r.points} de 100 · ${scoreWord(r.points)}`;
     const hs = document.createElement('p'); hs.className = 'note'; hs.textContent = `Afinación ${r.score}%.` + (prevBest != null ? (r.points > prevBest ? ' ¡Tu mejor marca en esta canción!' : ` Tu mejor marca acá: ${prevBest}.`) : '') + ' El puntaje suma afinación, notas altas y notas largas parejas, así podés comparar canciones.';
     const ul = document.createElement('ul');
     for (const tip of r.tips) { const li = document.createElement('li'); li.textContent = tip; ul.appendChild(li); }
@@ -1008,9 +1014,10 @@ function css(v) { // resolves light-dark() custom properties to a real color for
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => cssCache.clear());
 new MutationObserver(() => cssCache.clear()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+function activeGuide() { return S.harm && S.guide ? { hop: S.guide.hop, midi: S.harm.midi } : S.guide; }
 function targetAt(t) { // t in song time (original); returns midi incl. transposition
-  if (!S.guide) return NaN;
-  const i = Math.floor(t / S.guide.hop); const m = S.guide.midi[i];
+  const G = activeGuide(); if (!G) return NaN;
+  const i = Math.floor(t / G.hop); const m = G.midi[i];
   return isNaN(m) ? NaN : m + S.semis;
 }
 function updateRange() {
@@ -1402,6 +1409,58 @@ addEventListener('resize', () => { drawKbd(); drawWave(); });
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { try { stopWarm(); } catch {} } });
 
+// ---------- armonías ----------
+function getHarms() {
+  if (S.harms || !S.guide || !S.key) return S.harms;
+  const r = loadRange(), [vlo, vhi] = voiceRange();
+  const lo = (r?.lo ?? vlo) - S.semis, hi = (r?.hi ?? vhi) - S.semis;
+  try { S.harms = buildHarmonies(S.guide, S.key, monoOf(S.inst), SR, lo, hi); } catch (e) { console.error(e); S.harms = []; }
+  return S.harms;
+}
+function harmBuffer() {
+  if (!S.harm || !S.bufInst) return null;
+  const len = S.bufInst.length, x = synthHarmony(S.harm, S.guide.hop, S.semis, S.ratio, SR, len);
+  return toBuffer([x, x]);
+}
+function setHarm(h, practice) {
+  S.harm = h; S.bufHarm = harmBuffer(); MUTE.harm = false;
+  $('harmFader').hidden = !h; $('harmTag').hidden = !(h && practice); if (h) $('harmTag').textContent = 'Practicando: ' + h.name + ' ✕';
+  S.harmPractice = !!(h && practice);
+  syncMute(); if (P.playing) play(songPos());
+  renderHarms();
+}
+function harmStart(h) { // primer momento en que suena la armonía
+  for (let i = 0; i < h.midi.length; i++) if (!isNaN(h.midi[i])) return Math.max(0, i * S.guide.hop - 1);
+  return 0;
+}
+function renderHarms() {
+  const box = $('harmList'); box.textContent = '';
+  const list = getHarms();
+  if (!S.voc || !S.guide) { $('harmIntro').textContent = 'Para armar armonías necesito la melodía: primero tocá "Sacar la voz".'; $('harmOff').hidden = true; return; }
+  if (!S.key) { $('harmIntro').textContent = 'Estoy buscando la tonalidad de la canción. Probá de nuevo en unos segundos.'; return; }
+  if (!list?.length) { $('harmIntro').textContent = 'No pude armar armonías para esta canción.'; return; }
+  $('harmIntro').textContent = 'Elegí una segunda voz para cantar junto con la principal. Escuchala primero: suena suave, como un piano, encima de la canción. Están en tu registro.';
+  for (const h of list) {
+    const row = document.createElement('div'); row.className = 'harmrow'; row.setAttribute('aria-current', S.harm?.id === h.id && S.harmPractice);
+    const b = document.createElement('b'); b.textContent = h.name; const d = document.createElement('span'); d.className = 'note'; d.textContent = h.desc;
+    const r = document.createElement('div'); r.className = 'row';
+    r.append(btn(S.harm?.id === h.id && P.playing && !S.harmPractice ? 'Parar' : 'Escuchar', () => {
+      if (S.harm?.id === h.id && P.playing && !S.harmPractice) { pause(); setHarm(null); return; }
+      setHarm(h, false); MUTE.voc = false; syncMute(); play(harmStart(h)); renderHarms();
+    }));
+    const go = btn('Practicar esta', () => { setHarm(h, true); MUTE.voc = false; syncMute(); closeSheets(); if (!P.playing) seek(harmStart(h)); toast(`Practicás ${h.name.toLowerCase()}. Grabá como siempre: el puntaje y la devolución comparan con esta voz.`, 6000); });
+    go.classList.add('primary'); r.append(go);
+    row.append(b, d, r); box.appendChild(row);
+  }
+  $('harmOff').hidden = !S.harm;
+}
+$('harmBtn').onclick = () => { renderHarms(); openSheet('harmSheet'); };
+$('harmOff').onclick = () => { setHarm(null); closeSheets(); toast('Volviste a practicar la melodía.'); };
+$('harmTag').onclick = () => { setHarm(null); toast('Volviste a practicar la melodía.'); };
+// al cerrar la hoja, si solo estaba escuchando, saco la armonía
+const _closeSheets = closeSheets;
+closeSheets = function () { const wasOpen = !$('harmSheet').hidden; _closeSheets(); if (wasOpen && S.harm && !S.harmPractice) { if (P.playing) pause(); setHarm(null); } };
+
 // ---------- compartir la app ----------
 const SHARE_URL = 'https://vikilescano.github.io/ensayo/';
 const SHARE_TEXT = [
@@ -1452,7 +1511,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=11');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=12');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;
