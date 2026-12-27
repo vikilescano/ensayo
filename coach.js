@@ -54,21 +54,41 @@ export function shiftFromTake(fit) {
   return { delta: 0, why: 'agudos y graves salieron bien' };
 }
 
+// centro de la nota: saca el vibrato y el ruido del detector (mediana de 5 y promedio de ~0.15 s dentro de cada tramo)
+function vibratoCenter(midi, hop) {
+  const n = midi.length, md = new Float32Array(n).fill(NaN), out = new Float32Array(n).fill(NaN), w = [];
+  for (let i = 0; i < n; i++) { if (isNaN(midi[i])) continue; w.length = 0; for (let j = i - 2; j <= i + 2; j++) if (j >= 0 && j < n && !isNaN(midi[j]) && Math.abs(midi[j] - midi[i]) < 3) w.push(midi[j]); w.sort((a, b) => a - b); md[i] = w[w.length >> 1]; }
+  const K = Math.max(1, Math.round(0.075 / hop));
+  for (let i = 0; i < n; i++) { if (isNaN(md[i])) continue; let s = 0, c = 0; for (let j = i - K; j <= i + K; j++) if (j >= 0 && j < n && !isNaN(md[j]) && Math.abs(md[j] - md[i]) < 1.5) { s += md[j]; c++; } out[i] = s / c; }
+  return out;
+}
+
 /** take: {hop, midi} of the recording; guide: {hop, midi} of the song's voice. */
 export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, range = null, key = null } = {}) {
+  const y = vibratoCenter(take.midi, take.hop);
+  const wrap = (v) => { let d = v % 12; if (d > 6) d -= 12; if (d < -6) d += 12; return d; };
+  // nota de la guía más cercana a lo que cantaste dentro de ±tol segundos (la gente no canta clavada al tiempo)
+  const nearG = (tSong, yi, tol) => {
+    const c = Math.floor(tSong / guide.hop), w = Math.round(tol / guide.hop); let best = null;
+    for (let k = c - w; k <= c + w; k++) { const g = guide.midi[k]; if (k < 0 || isNaN(g)) continue; const d = wrap(yi - (g + semis)); if (best == null || Math.abs(d) < Math.abs(best.d)) best = { d, g }; }
+    return best;
+  };
+  // demora entre tu voz y la música (auriculares Bluetooth, celular lento): busco la que mejor encaja
+  const fit = (lag, step) => { let n = 0, ok = 0; for (let i = 0; i < y.length; i += step) { if (isNaN(y[i])) continue; const b = nearG(startPos + (i * take.hop - lag) * speed, y[i], 0); if (!b) continue; n++; if (Math.abs(b.d) < 0.5) ok++; } return n > 30 ? ok / n : 0; };
+  let lag = 0, base = fit(0, 3), bestF = base;
+  for (let L = -0.3; L <= 1.0001; L += 0.02) { const f = fit(L, 3); if (f > bestF) { bestF = f; lag = L; } }
+  if (bestF - base < 0.06) lag = 0; else lag = Math.round(lag * 100) / 100;
   const rows = [];
   let guideVoiced = 0, sung = 0;
   for (let i = 0; i < take.midi.length; i++) {
-    const tSong = startPos + i * take.hop * speed;
-    const g = guide.midi[Math.floor(tSong / guide.hop)];
-    if (isNaN(g)) continue;
+    const tSong = startPos + (i * take.hop - lag) * speed;
+    const g0 = guide.midi[Math.floor(tSong / guide.hop)];
+    if (isNaN(g0)) continue;
     guideVoiced++;
-    const y = take.midi[i];
-    if (isNaN(y)) continue;
+    if (isNaN(y[i])) continue;
     sung++;
-    const target = g + semis;
-    let d = (y - target) % 12; if (d > 6) d -= 12; if (d < -6) d += 12;
-    rows.push({ t: tSong, d, target, y });
+    const b = nearG(tSong, y[i], 0.1);
+    rows.push({ t: tSong, d: b.d, target: b.g + semis, y: y[i] });
   }
   if (rows.length < 60) return null;
   const inTune = (r) => Math.abs(r.d) < 0.5;
@@ -130,13 +150,14 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
     tips.push('Las notas graves son las que más te cuestan.'); exercises.push('Trino de labios en 5 notas'); needs.push('graves');
     if (range && !suggestShift && lowCut < range.lo + 1) { suggestShift = Math.min(3, Math.ceil(range.lo + 1 - lowCut)); tips.push(`Esta tonalidad te lleva abajo de tu registro: probá subirla ${suggestShift}.`); }
   }
-  if (wobble > 28) { tips.push('En las notas largas la voz tiembla un poco. Practicá sostenerlas parejas, sin empujar.'); exercises.push('Nota larga y pareja'); needs.push('estabilidad'); }
+  if (wobble > 20) { tips.push('En las notas largas la voz tiembla un poco. Practicá sostenerlas parejas, sin empujar.'); exercises.push('Nota larga y pareja'); needs.push('estabilidad'); }
+  if (Math.abs(lag) >= 0.15) tips.push(`Tu voz llegaba ${Math.abs(lag).toFixed(1).replace('.', ',')} segundos ${lag > 0 ? 'después' : 'antes'} que la música (pasa mucho con auriculares Bluetooth). Lo compensé para el puntaje; con auriculares con cable queda más justo.`);
   if (sung / guideVoiced < 0.55) tips.push('En algunas partes casi no te escuché: acercá el celular o cantá un poco más fuerte.');
   if (worst && worstAcc < accAll - 0.1) tips.push(`El tramo que más te costó va de ${fmt(worst[0])} a ${fmt(worst[1])}. Repetilo más lento.`);
   else worst = null;
   // puntaje para comparar canciones: afinación general (60%), notas altas (25%) y estabilidad (15%)
   const points = Math.max(0, Math.min(100, Math.round(0.6 * score + 25 * (accHigh != null ? accHigh : accAll) + 0.15 * Math.max(0, 100 - wobble * 2))));
-  return { score, points, ornaments, ornInScale, bias, accHigh, accLow, wobble, worst, tips, exercises: [...new Set(exercises)], needs, suggestShift };
+  return { score, points, lag, ornaments, ornInScale, bias, accHigh, accLow, wobble, worst, tips, exercises: [...new Set(exercises)], needs, suggestShift };
 }
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 

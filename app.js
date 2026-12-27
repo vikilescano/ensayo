@@ -1,13 +1,13 @@
 // Ensayo: karaoke, cambio de tono y práctica de canto. Todo corre en el navegador.
-import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=16';
+import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=17';
 import { SERVER_SPACE, SUPABASE_URL, SUPABASE_KEY } from './config.js';
 const SEP_FN = SUPABASE_URL && SUPABASE_KEY ? SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/separar' : '';
-import { analyzeTake, suggestKey, shiftFromTake, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=16';
-import { buildHarmonies, synthHarmony } from './harmony.js?v=16';
+import { analyzeTake, suggestKey, shiftFromTake, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=17';
+import { buildHarmonies, synthHarmony } from './harmony.js?v=17';
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -104,7 +104,7 @@ function encodeMp3(channels, sr, onP, kbps = 192) {
 // ---------- analysis worker ----------
 let anW = null, anId = 0; const anJobs = new Map();
 function analyze(kind, mono, sr) {
-  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=16', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
+  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=17', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
   return new Promise((res, rej) => { const id = ++anId; anJobs.set(id, { res, rej }); anW.postMessage({ id, kind, mono, sr }); });
 }
 const monoOf = (ch) => { const n = ch[0].length, m = new Float32Array(n); const r = ch[1] || ch[0]; for (let i = 0; i < n; i++) m[i] = 0.5 * (ch[0][i] + r[i]); return m; };
@@ -452,7 +452,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=16');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=17');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -1581,7 +1581,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=16');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=17');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;
