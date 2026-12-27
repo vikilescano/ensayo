@@ -1,13 +1,13 @@
 // Ensayo: karaoke, cambio de tono y práctica de canto. Todo corre en el navegador.
-import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=14';
+import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=15';
 import { SERVER_SPACE, SUPABASE_URL, SUPABASE_KEY } from './config.js';
 const SEP_FN = SUPABASE_URL && SUPABASE_KEY ? SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/separar' : '';
-import { analyzeTake, suggestKey, shiftFromTake, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=14';
-import { buildHarmonies, synthHarmony } from './harmony.js?v=14';
+import { analyzeTake, suggestKey, shiftFromTake, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=15';
+import { buildHarmonies, synthHarmony } from './harmony.js?v=15';
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '14';
+const APP_VERSION = '15';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -104,7 +104,7 @@ function encodeMp3(channels, sr, onP, kbps = 192) {
 // ---------- analysis worker ----------
 let anW = null, anId = 0; const anJobs = new Map();
 function analyze(kind, mono, sr) {
-  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=14', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
+  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=15', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
   return new Promise((res, rej) => { const id = ++anId; anJobs.set(id, { res, rej }); anW.postMessage({ id, kind, mono, sr }); });
 }
 const monoOf = (ch) => { const n = ch[0].length, m = new Float32Array(n); const r = ch[1] || ch[0]; for (let i = 0; i < n; i++) m[i] = 0.5 * (ch[0][i] + r[i]); return m; };
@@ -214,7 +214,7 @@ $('backHome').onclick = () => { if (R.on) stopRecording(); pause(); showPlayer(f
 function openSheet(id) { const el = $(id); el.hidden = false; }
 let closeSheets = function () { for (const el of document.querySelectorAll('.sheetbg')) el.hidden = true; };
 for (const el of document.querySelectorAll('.sheetbg')) el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) closeSheets(); });
-$('toneBtn').onclick = () => { renderScale(); openSheet('toneSheet'); };
+$('toneBtn').onclick = () => { renderScale(); openSheet('toneSheet'); if (S.guide) $('suggestBtn').onclick(); };
 $('takesBtn').onclick = () => { renderTakes(); openSheet('takesSheet'); };
 $('stReset').onclick = () => setSemis(0);
 function renderScale() {
@@ -342,27 +342,29 @@ function updateKeyUI() {
   $('keyTag').textContent = S.semis ? `Tonalidad: ${from.split(' (')[0]} → ${to.split(' (')[0]} (${S.semis > 0 ? '+' : ''}${S.semis})` : 'Tonalidad: ' + from;
   $('keyLine').textContent = to.split(' (')[0] + ' · ' + (S.semis ? `${Math.abs(S.semis)} ${Math.abs(S.semis) === 1 ? 'semitono' : 'semitonos'} más ${S.semis > 0 ? 'agudo' : 'grave'} que el original` : 'tono original');
 }
-$('suggestBtn').onclick = async () => {
+$('suggestBtn').onclick = () => suggestTone().catch((e) => { $('suggestOut').textContent = 'No pude calcular el tono: ' + (e.message || e); });
+async function suggestTone() {
   const out = $('suggestOut');
   if (!S.guide) { out.textContent = 'Primero tocá "Sacar la voz": necesito la melodía para saber qué tan aguda o grave es.'; return; }
   const range = loadRange(), rec = S.song ? await idbGet('songs', S.song.id) : null, fit = rec?.fit || null;
-  const r = range ? suggestKey(S.guide.midi, range) : null;
+  const r = range ? (suggestKey(S.guide.midi, range) || (S.guideRaw && suggestKey(S.guideRaw.midi, range))) : null;
   let target = null, text = '';
   const t = shiftFromTake(fit);
   if (t) { // manda la toma; el registro es un complemento
     target = Math.max(-7, Math.min(7, fit.semis + t.delta));
-    text = (t.delta === 0 ? `Te sugiero quedarte en ${toneLabel(fit.semis)}` : `Te sugiero ${toneLabel(target)}`) + `, porque ${t.why}` + (fit.semis !== S.semis ? ` (la grabaste en ${toneLabel(fit.semis)})` : '') + '.';
+    text = `Tono sugerido: ${toneLabel(target)}${target === 0 ? ', el original' : ''}. Lo saco de tu última toma: ${t.why}` + (fit.semis !== S.semis ? ` (la grabaste en ${toneLabel(fit.semis)})` : '') + '.';
     if (r && Math.abs(r.shift - target) >= 2 && !r.octave) text += ` Por tu registro también podría andar ${toneLabel(r.shift)}; si querés, probalo y compará el puntaje.`;
   } else if (r) {
     target = r.shift;
     const oct = r.octave > 0 ? ', cantándola una octava más aguda' : r.octave < 0 ? ', cantándola una octava más grave' : '';
-    text = (r.shift === 0 ? `Por tu registro te queda bien el tono original, ${toneLabel(0)}` : `Por tu registro te sugiero ${toneLabel(r.shift)}`) + `${oct}: la melodía va de ${noteName(r.lo)} a ${noteName(r.hi)}.` +
+    text = `Tono sugerido: ${toneLabel(r.shift)}${r.shift === 0 ? ', el original' : ''}. Lo saco de tu registro${oct}: la melodía va de ${noteName(r.lo)} a ${noteName(r.hi)}.` +
       (r.over > 0 ? ` Igual quedan notas ${r.over} ${r.over === 1 ? 'semitono' : 'semitonos'} afuera de tu zona cómoda.` : '') + ' Para afinarlo mejor, tocá "Probar cantando": lo que cantás manda más que el registro.';
   } else {
     out.textContent = 'Tocá "Probar cantando": cantás 20 segundos de la parte más aguda y te digo qué tono te conviene. Si además medís tu voz en Calentar, pestaña "Mi voz", lo uso como complemento.';
     return;
   }
   out.textContent = text;
+  if (target === S.semis) out.append(' Ya lo tenés puesto.');
   if (target !== S.semis) { const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = `Usar ${toneLabel(target)}`; b.onclick = () => { setSemis(target); b.remove(); }; out.append(' ', b); }
 };
 
@@ -450,7 +452,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=14');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=15');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -985,9 +987,9 @@ async function trialResult(pcm, sr, startPos) {
     if (!r) { out.textContent = 'No te escuché lo suficiente. Probá de nuevo cantando más fuerte o más cerca del celular.'; return; }
     const prevBest = await saveSongScore(r.points, S.semis, 'prueba');
     await saveMeta({ fit: { semis: S.semis, accHigh: r.accHigh, accLow: r.accLow, bias: r.bias, at: Date.now() } });
-    const t = shiftFromTake(r) || { delta: 0, why: 'no alcancé a comparar agudos y graves' }, shift = t.delta;
+    const t = shiftFromTake(r) || { delta: 0, why: 'no alcancé a comparar agudos y graves (cantá un poco más fuerte)' }, shift = t.delta;
     const head = `Puntaje de esta prueba: ${r.points} de 100 (${scoreWord(r.points)}).` + (prevBest != null ? (r.points > prevBest ? ' Es tu mejor marca en esta canción.' : ` Tu mejor marca acá es ${prevBest}.`) : '') + ' ';
-    const why = (shift ? `Te sugiero ${toneLabel(S.semis + shift)}, porque ${t.why.replace('en tu toma', 'en la prueba')}.` : `Te queda bien ${toneLabel(S.semis)}: ${t.why.replace('en tu toma', 'en la prueba')}.`) + (r.score < 60 && !shift ? ' Conviene practicar la melodía.' : '');
+    const why = (shift ? `Tono sugerido: ${toneLabel(S.semis + shift)}, porque en la prueba ${t.why}.` : `Tono sugerido: ${toneLabel(S.semis)}, el que estás usando: en la prueba ${t.why}.`) + (r.score < 60 && !shift ? ' Conviene practicar la melodía.' : '');
     out.textContent = head + why + ' ';
     if (shift) { const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = `Pasar a ${toneLabel(S.semis + shift)} y probar de nuevo`; b.onclick = () => { setSemis(S.semis + shift); out.textContent = 'Listo. Cuando termine de procesar, tocá "Probar cantando" otra vez.'; }; out.append(b); }
   } catch (e) { out.textContent = 'No pude analizar la prueba: ' + (e.message || e); }
@@ -1577,7 +1579,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=14');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=15');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;

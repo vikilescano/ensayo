@@ -48,10 +48,10 @@ export function shiftFromTake(fit) {
   const { accHigh: h, accLow: l, bias } = fit;
   if (h == null && l == null) return null;
   const hb = h != null && h < 0.55, lb = l != null && l < 0.55;
-  if ((hb || bias < -30) && !lb) return { delta: h != null && h < 0.35 ? -2 : -1, why: 'en tu toma las notas agudas te costaron más que las graves' };
-  if (lb && !hb) return { delta: l < 0.35 ? 2 : 1, why: 'en tu toma las notas graves te costaron más que las agudas' };
-  if (hb && lb) return { delta: 0, why: 'en tu toma costaron tanto agudos como graves, así que conviene practicar la melodía antes que cambiar el tono' };
-  return { delta: 0, why: 'en tu toma agudos y graves salieron bien' };
+  if ((hb || bias < -30) && !lb) return { delta: h != null && h < 0.35 ? -2 : -1, why: 'las notas agudas te costaron más que las graves' };
+  if (lb && !hb) return { delta: l < 0.35 ? 2 : 1, why: 'las notas graves te costaron más que las agudas' };
+  if (hb && lb) return { delta: 0, why: 'costaron tanto agudos como graves, así que conviene practicar la melodía antes que cambiar el tono' };
+  return { delta: 0, why: 'agudos y graves salieron bien' };
 }
 
 /** take: {hop, midi} of the recording; guide: {hop, midi} of the song's voice. */
