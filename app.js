@@ -6,7 +6,7 @@ import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeed
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -424,7 +424,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=10');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=11');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -755,6 +755,7 @@ async function startRecording() {
 async function stopRecording() {
   if (!R.on) return;
   R.on = false; if (M.node) M.node.port.postMessage({ on: false });
+  if (R.vocWas !== undefined) { MUTE.voc = R.vocWas; R.vocWas = undefined; syncMute(); }
   P.onEnd = null; pause();
   $('recBtn').classList.remove('on'); $('recLabel').textContent = 'Grabar';
   const sr = ctx.sampleRate, skip = Math.round(R.lat * sr), from = R.startFrame + skip;
@@ -934,8 +935,9 @@ $('tryBtn').onclick = async () => {
     if (hi > bestV) { bestV = hi; best = i; }
   }
   const a = best * g.hop, b = Math.min(S.song.duration, a + 20);
-  closeSheets(); MUTE.voc = true; syncMute(); seek(a); P.pos = a;
-  toast(`Cantá esta parte (${fmt(a)} a ${fmt(b)}), que es la más aguda. Grabo 20 segundos.`, 5000);
+  // para la prueba apagamos la voz original (karaoke) y la volvemos a prender al terminar
+  R.vocWas = MUTE.voc; closeSheets(); MUTE.voc = true; syncMute(); seek(a); P.pos = a;
+  toast(`Cantá esta parte (${fmt(a)} a ${fmt(b)}), que es la más aguda. Apago la voz original mientras grabo 20 segundos y después vuelve sola.`, 6000);
   R.trial = true; R.stopAt = b;
   await startRecording();
   if (!R.on) { R.trial = false; R.stopAt = 0; }
@@ -1450,7 +1452,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=10');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=11');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;
