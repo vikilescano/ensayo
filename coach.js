@@ -43,11 +43,24 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   }
   if (rows.length < 60) return null;
   const inTune = (r) => Math.abs(r.d) < 0.5;
-  const score = Math.round(100 * rows.filter(inTune).length / rows.length);
+  // adornos (melismas, giros cortos): un desvío breve que sale de la nota y vuelve a ella no cuenta como error
+  let ornaments = 0;
+  for (let i = 0; i < rows.length;) {
+    if (inTune(rows[i])) { i++; continue; }
+    let j = i; while (j < rows.length && !inTune(rows[j])) j++;
+    const dur = (rows[Math.min(j, rows.length - 1)].t - rows[i].t);
+    const before = i > 0 && inTune(rows[i - 1]) && rows[i].t - rows[i - 1].t < 0.15;
+    const after = j < rows.length && rows[j].t - rows[j - 1].t < 0.15;
+    const maxDev = Math.max(...rows.slice(i, j).map((r) => Math.abs(r.d)));
+    if (dur <= 0.45 && before && after && maxDev <= 3) { ornaments++; for (let k = i; k < j; k++) rows[k].orn = true; }
+    i = j;
+  }
+  const counted = rows.filter((r) => !r.orn);
+  const score = Math.round(100 * counted.filter(inTune).length / Math.max(1, counted.length));
   const near = rows.filter((r) => Math.abs(r.d) < 1.5);
   const bias = near.length ? near.reduce((a, r) => a + r.d, 0) / near.length * 100 : 0; // cents
   const targets = rows.map((r) => r.target).sort((a, b) => a - b), highCut = pct(targets, 0.8), lowCut = pct(targets, 0.2);
-  const acc = (f) => { const x = rows.filter(f); return x.length > 20 ? x.filter(inTune).length / x.length : null; };
+  const acc = (f) => { const x = rows.filter((r) => !r.orn && f(r)); return x.length > 20 ? x.filter(inTune).length / x.length : null; };
   const accHigh = acc((r) => r.target >= highCut), accLow = acc((r) => r.target <= lowCut), accAll = score / 100;
   // stability on held notes: frames where the target barely moves
   let devs = [];
@@ -62,7 +75,7 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   let worst = null, worstAcc = 1;
   const t0 = rows[0].t, t1 = rows[rows.length - 1].t;
   for (let a = t0; a + 6 <= t1; a += 2) {
-    const w = rows.filter((r) => r.t >= a && r.t < a + 8);
+    const w = rows.filter((r) => !r.orn && r.t >= a && r.t < a + 8);
     if (w.length < 40) continue;
     const ac = w.filter(inTune).length / w.length;
     if (ac < worstAcc) { worstAcc = ac; worst = [Math.max(0, a - 0.5), a + 8]; }
@@ -72,6 +85,7 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   if (score >= 80) tips.push('Muy afinada en general. Seguí así.');
   else if (score >= 60) tips.push('Bastante afinada. Hay detalles para pulir.');
   else tips.push('Hay varias partes que se van de la melodía; vamos de a poco.');
+  if (ornaments >= 3) tips.push(`Hiciste ${ornaments} adornos cortos (giros que salen de la nota y vuelven). No los conté como error. Si cambiás una nota a propósito y la sostenés, eso sí lo cuento, porque no puedo saber si fue a propósito.`);
   if (bias < -22) { tips.push(`Tendés a quedarte un poco abajo de la nota (unos ${Math.round(-bias)} centésimos). Apoyá más el aire y pensá la nota "desde arriba".`); exercises.push('Staccato "ja"'); needs.push('calante'); }
   else if (bias > 22) { tips.push(`Tendés a pasarte un poco arriba de la nota (unos ${Math.round(bias)} centésimos). Aflojá la fuerza en las notas largas.`); exercises.push('Nota larga y pareja'); needs.push('alto'); }
   if (accHigh != null && accHigh < accAll - 0.12) {
@@ -89,7 +103,7 @@ export function analyzeTake(take, guide, { startPos = 0, speed = 1, semis = 0, r
   else worst = null;
   // puntaje para comparar canciones: afinación general (60%), notas altas (25%) y estabilidad (15%)
   const points = Math.max(0, Math.min(100, Math.round(0.6 * score + 25 * (accHigh != null ? accHigh : accAll) + 0.15 * Math.max(0, 100 - wobble * 2))));
-  return { score, points, bias, accHigh, accLow, wobble, worst, tips, exercises: [...new Set(exercises)], needs, suggestShift };
+  return { score, points, ornaments, bias, accHigh, accLow, wobble, worst, tips, exercises: [...new Set(exercises)], needs, suggestShift };
 }
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 

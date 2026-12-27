@@ -111,8 +111,12 @@ textarea.lyrtext{width:100%;min-height:38vh;font:500 17px/1.45 Archivo;padding:1
 .tonebtn{justify-self:end;display:grid;place-items:center;gap:0;border:0;background:var(--panel2);border-radius:14px;min-width:62px;min-height:54px;padding:4px 10px;cursor:pointer}
 .tonebtn small{font-size:11px}
 .tonebtn b{font:800 19px/1 "Archivo Narrow";color:var(--red2)}
-.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.tools .btn{min-height:46px;font-size:15px;padding:0 6px}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tools .btn{min-height:46px;font-size:14px;padding:0 4px}
+.guide{font:800 22px Archivo;text-align:center;margin:4px 0;color:var(--red2)}
+.loopbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px;border-radius:14px;background:var(--panel)}
+.loopbar b{flex:1 1 100%;font:600 15px Archivo}
+.loopbar .chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .tools .btn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 /* sheets */
 .sheetbg{position:fixed;inset:0;background:#0007;z-index:8;display:flex;align-items:flex-end;justify-content:center}
@@ -187,6 +191,7 @@ footer a{color:inherit}
   <header class="topbar">
     <button class="iconbtn" id="backHome" aria-label="Volver a mis canciones" hidden>‹</button>
     <h1 id="topTitle">Ensayo<span class="dot"></span></h1>
+    <button class="iconbtn" id="shareApp" aria-label="Compartir Ensayo por WhatsApp"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>
   </header>
   <main>
   <!-- CANCIONES -->
@@ -245,14 +250,22 @@ footer a{color:inherit}
         <button class="skip" id="fwd" aria-label="Adelante 5 segundos">+5</button>
         <button class="tonebtn" id="toneBtn" aria-label="Tono de la canción"><small>Tono</small><b id="toneShort">—</b></button>
       </div>
+      <div class="loopbar" id="loopBar" hidden>
+        <b id="loopText">Repitiendo un tramo</b>
+        <span class="note">Velocidad:</span>
+        <button class="btn small chip" data-sp="70">70%</button><button class="btn small chip" data-sp="85">85%</button><button class="btn small chip" data-sp="100">Normal</button>
+        <span class="spacer"></span><button class="btn small" id="loopOff">Salir</button>
+        <span class="note" id="loopNote">Más lento no cambia el tono ni deforma la voz.</span>
+      </div>
       <div class="tools">
         <button class="btn" id="lyrBtn">Letra</button>
+        <button class="btn" id="loopBtn" aria-pressed="false">Repetir</button>
         <button class="btn" id="takesBtn">Mis tomas</button>
         <button class="btn" id="dlTrack">Descargar</button>
       </div>
       <p class="note" id="dlNote"></p>
       <p class="note" id="devNote"></p>
-      <button id="loopBtn" hidden></button><button id="newSong" hidden></button>
+      <button id="newSong" hidden></button>
     </div>
   </section>
 
@@ -295,10 +308,11 @@ footer a{color:inherit}
       <div class="card voicecard">
         <small>Tu tipo de voz</small>
         <div class="voicetype" id="voiceType">Sin medir</div>
-        <p class="note" id="rangeNote">Medí tu registro: hacés dos sirenas suaves con "uuu", de tu nota más grave a la más aguda cómodas. Tarda menos de un minuto. Si medís dos o tres veces, la app promedia y el resultado queda más firme.</p>
+        <p class="note" id="rangeNote">Medí tu registro con dos "sirenas": un "uuu" suave que sube de tu nota más grave a la más aguda y vuelve a bajar, sin cortar, como la sirena de una ambulancia lejana. La app te va diciendo cuándo subir y cuándo bajar. Tarda menos de un minuto. Si medís dos o tres veces, el resultado queda más firme.</p>
         <button class="btn primary" id="rangeBtn">Medir mi registro</button>
         <div class="rangetest" id="rangeTest" hidden>
           <p id="rangeStep" class="lead"></p>
+          <p class="guide" id="rangeGuide"></p>
           <div class="big" id="rangeNow">—</div>
           <div class="bar"><i id="rangeBar"></i></div>
           <button class="btn" id="rangeCancel">Cancelar</button>
@@ -367,6 +381,7 @@ footer a{color:inherit}
   <section id="v-help" class="view help" role="tabpanel" hidden>
     <h2>Cómo usar Ensayo</h2>
     <p class="lead">Es gratis, no hace falta cuenta y no instala nada.</p>
+    <p><button class="btn primary" id="shareApp2">Compartir Ensayo por WhatsApp</button></p>
     <div class="helpgrid">
       <article><h3>Agregar una canción</h3><ol>
         <li>En <b>Canciones</b>, tocá <b>Agregar canción</b>.</li>
@@ -475,7 +490,7 @@ footer a{color:inherit}
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 <script type="module" src="group.js"></script>
 </body>
 </html>

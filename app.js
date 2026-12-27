@@ -6,7 +6,7 @@ import { analyzeTake, suggestKey, loadRange, saveRange, needsSummary, recordNeed
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '8';
+const APP_VERSION = '9';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -175,12 +175,22 @@ $('play').onclick = () => { audio(); if (P.playing) { if (R.on) stopRecording();
 $('back').onclick = () => seek(songPos() - 5);
 $('fwd').onclick = () => seek(songPos() + 5);
 for (const [id, out] of [['gInst', 'oInst'], ['gVoc', 'oVoc'], ['gBack', 'oBack']]) $(id).oninput = () => { $(out).textContent = $(id).value; if (P.gInst) gains(); };
-$('loopBtn').onclick = () => setLoop(!P.loop);
+$('loopBtn').onclick = () => { if (P.loop) return setLoop(false); const t = songPos(); setLoop(true, Math.max(0, t - 1), Math.min(S.song.duration, t + 11)); if (!P.playing) play(P.A); };
+$('loopOff').onclick = () => { setLoop(false); if (S.speed !== 1) setSpeedTo(1); };
+for (const c of document.querySelectorAll('#loopBar [data-sp]')) c.onclick = () => setSpeedTo(+c.dataset.sp / 100);
+function setSpeedTo(sp) {
+  S.speed = sp; $('speed').value = Math.round(sp * 100); $('oSpeed').textContent = Math.round(sp * 100) + '%';
+  for (const c of document.querySelectorAll('#loopBar [data-sp]')) c.setAttribute('aria-pressed', +c.dataset.sp === Math.round(sp * 100));
+  scheduleRender(50);
+}
+setInterval(() => { if (!$('loopBar').hidden) $('loopNote').textContent = !$('rbRun').hidden ? 'Preparando la versión más lenta… unos segundos.' : 'Más lento no cambia el tono ni deforma la voz.'; }, 500);
 function setLoop(on, a, b) {
   if (a !== undefined) { P.A = a; P.B = b; }
-  if (on && !(P.B > P.A + 0.5)) { const t = songPos(); P.A = Math.max(0, t - 2); P.B = Math.min(S.song.duration, P.A + 12); toast('Repito 12 segundos desde acá. Arrastrá sobre la onda para elegir otro tramo.'); }
+  if (on && !(P.B > P.A + 0.5)) { const t = songPos(); P.A = Math.max(0, t - 1); P.B = Math.min(S.song.duration, P.A + 12); }
   const was = P.playing, t = songPos(); P.loop = on;
-  $('loopBtn').setAttribute('aria-pressed', on); $('loopBtn').textContent = on ? 'Repitiendo tramo' : 'Repetir tramo';
+  $('loopBtn').setAttribute('aria-pressed', on); $('loopBtn').textContent = on ? 'Repitiendo' : 'Repetir';
+  $('loopBar').hidden = !on;
+  if (on) { $('loopText').textContent = `Repitiendo de ${fmt(P.A)} a ${fmt(P.B)}. Para otro tramo, salí, mové la canción y tocá Repetir.`; for (const c of document.querySelectorAll('#loopBar [data-sp]')) c.setAttribute('aria-pressed', +c.dataset.sp === Math.round(S.speed * 100)); }
   if (was) play(on ? P.A : t);
   drawWave();
 }
@@ -413,7 +423,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=8');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=9');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -972,7 +982,7 @@ async function coachTake(t) {
     const ul = document.createElement('ul');
     for (const tip of r.tips) { const li = document.createElement('li'); li.textContent = tip; ul.appendChild(li); }
     const row = document.createElement('div'); row.className = 'row';
-    if (r.worst) row.append(btn(`Ir a ${fmt(r.worst[0])}`, () => { closeSheets(); seek(r.worst[0]); if (!P.playing) play(r.worst[0]); }));
+    if (r.worst) row.append(btn(`Repetir ${fmt(r.worst[0])} más lento`, () => { closeSheets(); setLoop(true, r.worst[0], r.worst[1]); setSpeedTo(0.85); if (!P.playing) play(r.worst[0]); }));
     for (const ex of r.exercises) row.append(btn(`Ejercicio: ${ex}`, () => { closeSheets(); showTab('tab-warm'); warmPane('wpEx'); selectExercise(ex); }));
     if (r.suggestShift) row.append(btn(`Probar tono ${S.semis + r.suggestShift > 0 ? '+' : ''}${S.semis + r.suggestShift}`, () => setSemis(S.semis + r.suggestShift)));
     box.append(h, hs, ul, row);
@@ -1232,8 +1242,8 @@ $('rangeBtn').onclick = async () => {
   const passes = [];
   try {
     const steps = [
-      'Vuelta 1 de 2: con "uuu", deslizá despacio desde tu nota más GRAVE cómoda hasta la más AGUDA cómoda, y volvé. Sin forzar ni gritar.',
-      'Vuelta 2 de 2: lo mismo otra vez, como una sirena suave de abajo hacia arriba y de vuelta.',
+      'Sirena 1 de 2. Con la boca casi cerrada, hacé "uuu" suave y sin cortar: empezá en tu nota más grave cómoda, subí despacio como una sirena hasta la más aguda que te salga sin gritar, y volvé a bajar. Si la voz se quiebra arriba, no pasa nada: seguí.',
+      'Sirena 2 de 2. Lo mismo otra vez: grave, subí despacio hasta arriba y bajá. Tomá aire antes de empezar.',
     ];
     for (const txt of steps) {
       $('rangeStep').textContent = txt;
@@ -1267,6 +1277,7 @@ function captureGlide() {
         if (recent.length === 5 && Math.max(...recent) - Math.min(...recent) < 1.5 && m > 33 && m < 88) { vals.push(m); $('rangeNow').textContent = noteName(m); }
       } else recent.length = 0;
       $('rangeBar').style.width = Math.min(100, el / LEN * 100) + '%';
+      $('rangeGuide').textContent = el < 1500 ? 'Tomá aire y empezá grave…' : el < LEN * 0.55 ? '↑ Subí despacio…' : el < LEN * 0.95 ? '↓ Ahora bajá despacio…' : 'Listo';
       if (el > LEN) {
         if (vals.length < 40) return res(null);
         const s = [...vals].sort((a, b) => a - b), q = (f) => s[Math.min(s.length - 1, Math.floor(f * s.length))];
@@ -1387,6 +1398,22 @@ addEventListener('resize', () => { drawKbd(); drawWave(); });
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { try { stopWarm(); } catch {} } });
 
+// ---------- compartir la app ----------
+const SHARE_URL = 'https://vikilescano.github.io/ensayo/';
+const SHARE_TEXT = [
+  'Te paso Ensayo, una app gratis para practicar canto: le saca la voz a una canción para cantar encima, cambia el tono sin deformar la voz y te da devolución de tus tomas.',
+  '',
+  '1. Abrila: ' + SHARE_URL,
+  '2. Para tenerla como app: en Android, tocá los 3 puntitos de Chrome y "Agregar a la pantalla principal". En iPhone, abrila en Safari, tocá Compartir y "Agregar a inicio".',
+  '3. Tocá "Agregar canción" y elegí un MP3 de tu celu. Después tocá "Sacar la voz".',
+].join('\n');
+function shareApp() {
+  const wa = 'https://wa.me/?text=' + encodeURIComponent(SHARE_TEXT);
+  // abre WhatsApp con el mensaje listo; la persona elige a quién mandarlo
+  if (isMobile) location.href = wa; else window.open(wa, '_blank', 'noopener');
+}
+$('shareApp').onclick = shareApp; $('shareApp2').onclick = shareApp;
+
 // ---------- lyrics & reference video ----------
 function renderLyrics() {
   const has = !!(S.lyrics && S.lyrics.trim()), el = $('lyr');
@@ -1420,7 +1447,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=8');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=9');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;
