@@ -1,13 +1,13 @@
 // Ensayo: karaoke, cambio de tono y práctica de canto. Todo corre en el navegador.
-import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=19';
+import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=20';
 import { SERVER_SPACE, SUPABASE_URL, SUPABASE_KEY } from './config.js';
 const SEP_FN = SUPABASE_URL && SUPABASE_KEY ? SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/separar' : '';
-import { analyzeTake, suggestKey, shiftFromTake, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=19';
-import { buildHarmonies, synthHarmony } from './harmony.js?v=19';
+import { analyzeTake, suggestKey, shiftFromTake, rangeOver, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=20';
+import { buildHarmonies, synthHarmony } from './harmony.js?v=20';
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -104,7 +104,7 @@ function encodeMp3(channels, sr, onP, kbps = 192) {
 // ---------- analysis worker ----------
 let anW = null, anId = 0; const anJobs = new Map();
 function analyze(kind, mono, sr) {
-  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=19', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
+  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=20', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
   return new Promise((res, rej) => { const id = ++anId; anJobs.set(id, { res, rej }); anW.postMessage({ id, kind, mono, sr }); });
 }
 const monoOf = (ch) => { const n = ch[0].length, m = new Float32Array(n); const r = ch[1] || ch[0]; for (let i = 0; i < n; i++) m[i] = 0.5 * (ch[0][i] + r[i]); return m; };
@@ -463,7 +463,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=19');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=20');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -672,7 +672,7 @@ function rbWorker(i) {
   if (!RB.workers[i]) RB.workers[i] = new Worker(new URL('./rb-worker.js', import.meta.url), { type: 'module' });
   return RB.workers[i];
 }
-function cancelRender() { RB.token++; for (const w of RB.workers) w?.terminate(); RB.workers = []; $('rbRun').hidden = true; }
+function cancelRender() { RB.token++; for (const w of RB.workers) w?.terminate(); RB.workers = []; $('rbRun').hidden = true; $('rbTag').hidden = true; }
 function scheduleRender(delay = 450) { clearTimeout(RB.timer); RB.timer = setTimeout(render, delay); }
 async function render() {
   if (!S.mix) return;
@@ -680,6 +680,9 @@ async function render() {
   if (st === 0 && sp === 1) { cancelRender(); swapBuffers(S.inst, S.voc, 1, S.back); return; }
   cancelRender(); const tok = ++RB.token;
   $('rbRun').hidden = false; $('rbBar').style.width = '0%';
+  const what = st ? `tono a ${toneLabel(st)}` : 'velocidad';
+  $('rbTag').hidden = false; $('rbTag').textContent = `Cambiando ${what}… 0%`;
+  toast(`Cambiando el ${what}. Tarda unos segundos; mientras tanto suena como antes.`, 4000);
   $('rbStatus').textContent = `Cambiando ${st ? 'el tono' : ''}${st && sp !== 1 ? ' y ' : ''}${sp !== 1 ? 'la velocidad' : ''}… (mientras tanto suena como antes)`;
   const jobs = [S.inst, S.voc, S.back].filter(Boolean), prog = jobs.map(() => 0);
   try {
@@ -687,7 +690,7 @@ async function render() {
       const w = rbWorker(i);
       w.onmessage = (e) => {
         if (tok !== RB.token) return;
-        if (e.data.type === 'progress') { prog[i] = e.data.p; $('rbBar').style.width = (100 * prog.reduce((a, b) => a + b, 0) / prog.length).toFixed(1) + '%'; }
+        if (e.data.type === 'progress') { prog[i] = e.data.p; const pc = 100 * prog.reduce((a, b) => a + b, 0) / prog.length; $('rbBar').style.width = pc.toFixed(1) + '%'; $('rbTag').textContent = `Cambiando ${what}… ${Math.round(pc)}%`; }
         else if (e.data.type === 'done') res(e.data.channels); else rej(new Error(e.data.message));
       };
       w.onerror = (e) => rej(new Error(e.message || 'worker'));
@@ -695,10 +698,11 @@ async function render() {
     })));
     if (tok !== RB.token) return;
     swapBuffers(outs[0], outs[1] || null, 1 / sp, outs[2] || null);
-    $('rbRun').hidden = true;
-  } catch (e) { if (tok === RB.token) { $('rbRun').hidden = true; toast('No pude cambiar el tono: ' + e.message); } }
+    $('rbRun').hidden = true; $('rbTag').hidden = true;
+    toast(st ? `Listo: ya suena en ${toneLabel(st)}.` : 'Listo: ya suena a la nueva velocidad.');
+  } catch (e) { if (tok === RB.token) { $('rbRun').hidden = true; $('rbTag').hidden = true; toast('No pude cambiar el tono: ' + e.message); } }
 }
-function setSemis(v) { S.semis = Math.max(-12, Math.min(12, v)); $('stOut').textContent = (S.semis > 0 ? '+' : '') + S.semis; updateKeyUI(); scheduleRender(); if (window.EnsayoGroup?.linked()) window.EnsayoGroup.saveTone(S.semis).catch?.(() => {}); }
+function setSemis(v) { if (v !== S.semis) S.recFromStart = true; S.semis = Math.max(-12, Math.min(12, v)); $('stOut').textContent = (S.semis > 0 ? '+' : '') + S.semis; updateKeyUI(); scheduleRender(); if (window.EnsayoGroup?.linked()) window.EnsayoGroup.saveTone(S.semis).catch?.(() => {}); }
 $('stUp').onclick = () => setSemis(S.semis + 1);
 $('stDown').onclick = () => setSemis(S.semis - 1);
 $('speed').oninput = () => { $('oSpeed').textContent = $('speed').value + '%'; };
@@ -783,6 +787,8 @@ async function startRecording() {
   await ensureRecorderNode();
   if (M.node) M.node.port.postMessage({ on: true });
   R.blocks = []; R.marks = []; R.on = true; Sc.hit = Sc.n = 0; trail.length = 0; if (!R.trial) R.stopAt = 0;
+  if (S.recFromStart && !P.loop && !R.trial) { P.pos = 0; if (P.playing) pause(); }
+  S.recFromStart = false;
   const at = P.loop ? P.A : songPos();
   const t = play(at, ctx.currentTime + 0.25);
   R.startFrame = Math.round(t * ctx.sampleRate); R.startPos = P.loop ? P.A : at; R.t0 = t;
@@ -967,17 +973,12 @@ async function updateTakesCount() { if (!S.song) return; const n = (await takesF
 $('tryBtn').onclick = async () => {
   const out = $('suggestOut');
   if (!S.guide) { out.textContent = 'Para probar necesito la melodía: primero tocá "Sacar la voz".'; return; }
-  // the hardest 20 seconds: where the melody sits highest
-  const g = S.guide, win = Math.round(20 / g.hop); let best = 0, bestV = -1;
-  for (let i = 0; i + win < g.midi.length; i += Math.round(2 / g.hop)) {
-    const v = []; for (let j = i; j < i + win; j++) if (!isNaN(g.midi[j])) v.push(g.midi[j]);
-    if (v.length < win * 0.35) continue; v.sort((a, b) => a - b); const hi = v[Math.floor(v.length * 0.9)];
-    if (hi > bestV) { bestV = hi; best = i; }
-  }
-  const a = best * g.hop, b = Math.min(S.song.duration, a + 20);
-  // para la prueba apagamos la voz original (karaoke) y la volvemos a prender al terminar
-  R.vocWas = MUTE.voc; closeSheets(); MUTE.voc = true; syncMute(); seek(a); P.pos = a;
-  toast(`Cantá esta parte (${fmt(a)} a ${fmt(b)}), que es la más aguda. Apago la voz original mientras grabo 20 segundos y después vuelve sola.`, 6000);
+  // desde el comienzo: arranco 2 segundos antes de la primera nota cantada y grabo 40 segundos
+  const g = S.guide; let first = 0; for (let i = 0; i < g.midi.length; i++) if (!isNaN(g.midi[i])) { first = i * g.hop; break; }
+  if (P.loop) setLoop(false);
+  const a = Math.max(0, first - 2), b = Math.min(S.song.duration, a + 40);
+  closeSheets(); seek(a); P.pos = a;
+  toast(`Cantá desde el comienzo: grabo 40 segundos y te digo qué tono te conviene. Podés parar antes.${MUTE.voc ? '' : ' Si cantás sin auriculares, apagá la voz original con el micrófono.'}`, 6000);
   R.trial = true; R.stopAt = b;
   await startRecording();
   if (!R.on) { R.trial = false; R.stopAt = 0; }
@@ -1017,7 +1018,7 @@ async function coachTake(t) {
     const r = analyzeTake({ hop: tr.hop, midi: tr.midi }, G, { startPos: t.startPos, marks: t.marks || null, speed: t.speed || 1, semis: t.semis || 0, range: loadRange(), key: S.key });
     if (!r) { box.textContent = 'No te escuché lo suficiente para darte una devolución. Probá acercar el celular o cantar más fuerte.'; return; }
     recordNeeds(r.needs);
-    if (!t.harm && t.at >= ((await idbGet('songs', S.song.id))?.fit?.at || 0)) saveMeta({ fit: { semis: t.semis || 0, accHigh: r.accHigh, accLow: r.accLow, bias: r.bias, at: t.at } });
+    if (!t.harm && t.at >= ((await idbGet('songs', S.song.id))?.fit?.at || 0)) await saveMeta({ fit: { semis: t.semis || 0, accHigh: r.accHigh, accLow: r.accLow, bias: r.bias, at: t.at } });
     const prevBest = await saveSongScore(r.points, t.semis, 'toma');
     if (t.id != null && typeof t.id === 'number') { try { const rec = await idbGet('takes', t.id); if (rec) { rec.points = r.points; await idbPut('takes', rec); } } catch {} }
     t.points = r.points; renderTakes();
@@ -1036,33 +1037,32 @@ async function coachTake(t) {
   } catch (e) { box.textContent = 'No pude analizar la toma: ' + (e.message || e); }
 }
 
-// Sugerencia de tono en la devolución: en las primeras tomas y hasta dar con el tono, sin repetirla en cada toma.
+// Sugerencia de tono en la devolución: solo si es relevante (la canción se sale de tu registro, o fallás
+// siempre las notas agudas o las graves) y una sola vez por canción, con el cambio concreto.
 async function toneAdvice(r, t) {
-  if (!S.song) return null;
+  if (!S.song || !S.guide) return null;
   const rec = await idbGet('songs', S.song.id) || {}, semis = t.semis || 0;
-  if (rec.toneOk === semis) return null; // ya quedó en su tono
-  const takes = (await takesFor(S.song.id)) || [];
-  const best = new Map(); for (const x of takes) if (x.points != null && !x.harm) best.set(x.semis || 0, Math.max(best.get(x.semis || 0) ?? 0, x.points));
-  best.set(semis, Math.max(best.get(semis) ?? 0, r.points));
-  const said = rec.toneSaid || null, save = (o) => saveMeta(o);
-  // si ya probó varios tonos, el que mejor le sale
-  if (best.size >= 2) {
-    let bs = semis, bp = -1; for (const [k, v] of best) if (v > bp) { bp = v; bs = k; }
-    if (bs !== semis && bp >= r.points + 5) {
-      if (said?.kind === 'best' && said.to === bs && said.from === semis) return null;
-      save({ toneSaid: { kind: 'best', from: semis, to: bs } });
-      return { text: `Tu mejor toma de esta canción fue en ${toneLabel(bs)}, con ${bp} puntos: ese tono te sale mejor.`, target: bs };
-    }
+  if (rec.toneSaid) return null;
+  const patch = {};
+  const say = (to, why) => {
+    to = Math.max(-7, Math.min(7, to)); if (to === semis) return null;
+    const n = Math.abs(to - semis); patch.toneSaid = { from: semis, to, at: Date.now() };
+    return { text: `${why} Probá ${n} ${n === 1 ? 'semitono' : 'semitonos'} más ${to > semis ? 'arriba' : 'abajo'}: ${toneLabel(to)}.`, target: to };
+  };
+  // 1) la canción se sale del registro que mediste con las sirenas
+  const range = loadRange();
+  if (range) {
+    const over = rangeOver(S.guide.midi, range, semis), k = suggestKey(S.guide.midi, range);
+    if (over != null && over >= 2 && k && !k.octave && k.shift !== semis && rangeOver(S.guide.midi, range, k.shift) < over) { const a = say(k.shift, 'En este tono la canción se sale de tu registro.'); if (a) { await saveMeta(patch); return a; } }
   }
-  const sh = shiftFromTake(r);
-  if (sh && sh.delta) {
-    const to = Math.max(-7, Math.min(7, semis + sh.delta));
-    if (said?.kind === 'shift' && said.from === semis && said.to === to) return null;
-    save({ toneSaid: { kind: 'shift', from: semis, to } });
-    return { text: `Probá en ${toneLabel(to)}: ${sh.why}.`, target: to };
-  }
-  if (sh && sh.delta === 0 && r.points >= 55) { save({ toneOk: semis, toneSaid: null }); return said ? { text: `Este tono te queda bien: ${toneLabel(semis)}.`, target: null } : null; }
-  return null;
+  // 2) fallás las mismas notas (agudas o graves) en dos tomas seguidas en el mismo tono
+  const sh = shiftFromTake(r), dir = sh && sh.delta ? Math.sign(sh.delta) : 0;
+  const prev = rec.toneMiss, fresh = !(rec.toneMissAt >= t.at);
+  if (fresh) { patch.toneMiss = dir ? { semis, dir } : null; patch.toneMissAt = t.at; }
+  let a = null;
+  if (fresh && dir && prev && prev.semis === semis && prev.dir === dir) a = say(semis + sh.delta, dir < 0 ? 'Las notas agudas te vienen costando en las dos últimas tomas.' : 'Las notas graves te vienen costando en las dos últimas tomas.');
+  await saveMeta(patch);
+  return a;
 }
 
 // ---------- chat con la profe virtual (Gemini, por la función del servidor) ----------
@@ -1628,7 +1628,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=19');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=20');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;

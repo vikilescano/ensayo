@@ -130,6 +130,7 @@ textarea.lyrtext{width:100%;min-height:38vh;font:500 17px/1.45 Archivo;padding:1
 .harmrow{background:var(--panel);border-radius:14px;padding:12px;display:grid;gap:6px}
 .harmrow b{font:700 17px Archivo}
 .harmrow[aria-current=true]{outline:2px solid var(--red)}
+.rbtag{background:var(--red);color:#fff}
 .harmtag{border:0;cursor:pointer;background:var(--red);color:#fff}
 .dlrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .loopbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px;border-radius:14px;background:var(--panel)}
@@ -235,7 +236,7 @@ footer a{color:inherit}
       <div id="linkBar" class="linkbar" hidden><span id="linkText"></span><button class="btn small" id="linkClose">Dejar de vincular</button></div>
       <div class="ptop">
         <h2 id="songName">Canción</h2>
-        <div class="tags"><span class="tag" id="keyTag">Tonalidad: analizando…</span><span class="tag" id="sepTag">Con voz original</span><button class="tag harmtag" id="harmTag" hidden>Armonía</button></div>
+        <div class="tags"><span class="tag" id="keyTag">Tonalidad: analizando…</span><span class="tag" id="sepTag">Con voz original</span><span class="tag rbtag" id="rbTag" hidden></span><button class="tag harmtag" id="harmTag" hidden>Armonía</button></div>
       </div>
       <div class="stage">
         <canvas id="lane" hidden aria-hidden="true"></canvas>
@@ -516,7 +517,7 @@ footer a{color:inherit}
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 <script type="module" src="group.js"></script>
 </body>
 </html>

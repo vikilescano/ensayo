@@ -42,6 +42,15 @@ export function suggestKey(guideMidi, range) {
   return best;
 }
 
+/** Cuántos semitonos se sale la melodía de la zona cómoda del registro en un tono dado (probando también una octava arriba o abajo). */
+export function rangeOver(guideMidi, range, semis) {
+  const m = melodyRange(guideMidi); if (!m || !range) return null;
+  const cLo = range.lo + 2, cHi = range.hi - 3;
+  let best = Infinity;
+  for (const o of [0, -12, 12]) { const lo = m.lo + semis + o, hi = m.hi + semis + o; best = Math.min(best, Math.max(0, cLo - lo) + Math.max(0, hi - cHi) + (o ? 0.5 : 0)); }
+  return Math.round(best);
+}
+
 /** Tono sugerido por la toma: compara cómo te fue en agudos y graves. Devuelve el cambio respecto del tono de la toma. */
 export function shiftFromTake(fit) {
   if (!fit) return null;
