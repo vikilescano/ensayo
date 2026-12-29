@@ -1,13 +1,13 @@
 // Ensayo: karaoke, cambio de tono y práctica de canto. Todo corre en el navegador.
-import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=21';
+import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=23';
 import { SERVER_SPACE, SUPABASE_URL, SUPABASE_KEY } from './config.js';
 const SEP_FN = SUPABASE_URL && SUPABASE_KEY ? SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/separar' : '';
-import { analyzeTake, suggestKey, shiftFromTake, rangeOver, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=21';
-import { buildHarmonies, synthHarmony } from './harmony.js?v=21';
+import { analyzeTake, suggestKey, shiftFromTake, rangeOver, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=23';
+import { buildHarmonies, synthHarmony } from './harmony.js?v=23';
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '21';
+const APP_VERSION = '23';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -104,7 +104,7 @@ function encodeMp3(channels, sr, onP, kbps = 192) {
 // ---------- analysis worker ----------
 let anW = null, anId = 0; const anJobs = new Map();
 function analyze(kind, mono, sr) {
-  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=21', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
+  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=23', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
   return new Promise((res, rej) => { const id = ++anId; anJobs.set(id, { res, rej }); anW.postMessage({ id, kind, mono, sr }); });
 }
 const monoOf = (ch) => { const n = ch[0].length, m = new Float32Array(n); const r = ch[1] || ch[0]; for (let i = 0; i < n; i++) m[i] = 0.5 * (ch[0][i] + r[i]); return m; };
@@ -182,7 +182,12 @@ async function keepAwake(on) {
     else if (!on && wakeLk) { const w = wakeLk; wakeLk = null; await w.release(); }
   } catch { wakeLk = null; }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (P.playing || R.on)) keepAwake(true); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (P.playing || R.on) keepAwake(true);
+  // si el cambio de tono quedó frenado mientras la app estaba en segundo plano, lo retomo
+  setTimeout(() => { if (!$('rbRun').hidden && Date.now() - (RB.lastProg || 0) > 8000) { toast('Retomo el cambio de tono.'); scheduleRender(0); } }, 4000);
+});
 function seek(t) { t = Math.max(0, Math.min(S.song.duration - 0.01, t)); trail.length = 0; if (P.playing) play(t); else P.pos = t; }
 function syncPlayBtn() { const b = $('play'); b.textContent = P.playing ? '❚❚' : '▶'; b.setAttribute('aria-label', P.playing ? 'Pausa' : 'Reproducir'); }
 $('play').onclick = () => { audio(); if (P.playing) { if (R.on) stopRecording(); else pause(); } else play(); };
@@ -225,6 +230,15 @@ $('backHome').onclick = () => { if (R.on) stopRecording(); pause(); showPlayer(f
 function openSheet(id) { const el = $(id); el.hidden = false; }
 let closeSheets = function () { for (const el of document.querySelectorAll('.sheetbg')) el.hidden = true; };
 for (const el of document.querySelectorAll('.sheetbg')) el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) closeSheets(); });
+// cada hoja tiene una X arriba y se cierra deslizando hacia abajo desde arriba
+for (const sh of document.querySelectorAll('.sheet')) {
+  const x = document.createElement('button'); x.className = 'sheetx'; x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.textContent = '✕';
+  x.onclick = () => closeSheets(); sh.prepend(x);
+  let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', (e) => { y0 = sh.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  sh.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0 && sh.scrollTop <= 0) sh.style.transform = `translateY(${dy}px)`; else { sh.style.transform = ''; if (dy < 0) y0 = null; } }, { passive: true });
+  sh.addEventListener('touchend', () => { const close = y0 != null && dy > 90; sh.style.transform = ''; y0 = null; if (close) closeSheets(); }, { passive: true });
+}
 $('toneBtn').onclick = () => { renderScale(); openSheet('toneSheet'); if (S.guide) $('suggestBtn').onclick(); };
 $('takesBtn').onclick = () => { renderTakes(); openSheet('takesSheet'); };
 $('stReset').onclick = () => setSemis(0);
@@ -280,6 +294,7 @@ async function loadFile(file, record) {
   applyRaw();
   renderTakes();
   if (SEP_FN && !S.voc && loadPend(id)) setTimeout(() => { if (S.song?.id === id && !SEP.running) runSeparation(); }, 300);
+  setTimeout(() => { if (S.song?.id === id) resumeLyrics(id); }, 600);
   if (!S.key) analyze('key', monoOf(S.inst), SR).then((r) => { S.key = r.key; refreshGuide(); updateKeyUI(); saveMeta({ key: S.key }); }).catch(() => {});
   updateKeyUI();
   if (pendingTone != null) { const t = pendingTone; pendingTone = null; if (t) setSemis(t); }
@@ -464,7 +479,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=21');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=23');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -695,7 +710,7 @@ async function render() {
       return;
     }
   } catch (e) { console.warn('render guardado', e); }
-  $('rbRun').hidden = false; $('rbBar').style.width = '0%';
+  $('rbRun').hidden = false; $('rbBar').style.width = '0%'; RB.lastProg = Date.now();
   $('rbTag').hidden = false; $('rbTag').textContent = `Cambiando ${what}… 0%`;
   toast(`Cambiando el ${what}. Tarda unos segundos; mientras tanto suena como antes.`, 4000);
   $('rbStatus').textContent = `Cambiando ${st ? 'el tono' : ''}${st && sp !== 1 ? ' y ' : ''}${sp !== 1 ? 'la velocidad' : ''}… (mientras tanto suena como antes)`;
@@ -706,7 +721,7 @@ async function render() {
       const w = rbWorker(i);
       w.onmessage = (e) => {
         if (tok !== RB.token) return;
-        if (e.data.type === 'progress') { prog[i] = e.data.p; const pc = 100 * prog.reduce((a, b) => a + b, 0) / prog.length; $('rbBar').style.width = pc.toFixed(1) + '%'; $('rbTag').textContent = `Cambiando ${what}… ${Math.round(pc)}%`; }
+        if (e.data.type === 'progress') { RB.lastProg = Date.now(); prog[i] = e.data.p; const pc = 100 * prog.reduce((a, b) => a + b, 0) / prog.length; $('rbBar').style.width = pc.toFixed(1) + '%'; $('rbTag').textContent = `Cambiando ${what}… ${Math.round(pc)}%`; }
         else if (e.data.type === 'done') res(e.data.channels); else rej(new Error(e.data.message));
       };
       w.onerror = (e) => rej(new Error(e.message || 'worker'));
@@ -1015,8 +1030,10 @@ async function saveSongScore(points, semis, kind) {
   const patch = { last: points, lastSemis: semis || 0, lastAt: Date.now(), tries: (rec?.tries || 0) + 1 };
   if (prevBest == null || points > prevBest) { patch.best = points; patch.bestSemis = semis || 0; }
   await saveMeta(patch);
+  lastBestSemis = rec?.bestSemis || 0;
   return prevBest;
 }
+let lastBestSemis = 0;
 function scoreWord(p) { return p >= 85 ? 'excelente' : p >= 70 ? 'muy bien' : p >= 55 ? 'bien' : 'para practicar'; }
 async function trialResult(pcm, sr, startPos, marks) {
   openSheet('toneSheet'); const out = $('suggestOut'); out.textContent = 'Escuchando tu prueba…';
@@ -1027,7 +1044,7 @@ async function trialResult(pcm, sr, startPos, marks) {
     const prevBest = await saveSongScore(r.points, S.semis, 'prueba');
     await saveMeta({ fit: { semis: S.semis, accHigh: r.accHigh, accLow: r.accLow, bias: r.bias, at: Date.now() } });
     const t = shiftFromTake(r) || { delta: 0, why: 'no alcancé a comparar agudos y graves (cantá un poco más fuerte)' }, shift = t.delta;
-    const head = `Puntaje de esta prueba: ${r.points} de 100 (${scoreWord(r.points)}).` + (prevBest != null ? (r.points > prevBest ? ' Es tu mejor marca en esta canción.' : ` Tu mejor marca acá es ${prevBest}.`) : '') + ' ';
+    const head = `Puntaje de esta prueba: ${r.points} de 100 (${scoreWord(r.points)}).` + (prevBest != null ? (r.points > prevBest ? ` Es tu mejor marca en esta canción, en ${toneLabel(S.semis)}.` : ` Tu mejor marca acá es ${prevBest}, en ${toneLabel(lastBestSemis)}.`) : '') + ' ';
     const why = (shift ? `Tono sugerido: ${toneLabel(S.semis + shift)}, porque en la prueba ${t.why}.` : `Tono sugerido: ${toneLabel(S.semis)}, el que estás usando: en la prueba ${t.why}.`) + (r.score < 60 && !shift ? ' Conviene practicar la melodía.' : '');
     out.textContent = head + why + ' ';
     if (shift) { const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = `Pasar a ${toneLabel(S.semis + shift)} y probar de nuevo`; b.onclick = () => { setSemis(S.semis + shift); out.textContent = 'Listo. Cuando termine de procesar, tocá "Probar cantando" otra vez.'; }; out.append(b); }
@@ -1050,7 +1067,7 @@ async function coachTake(t) {
     t.points = r.points; renderTakes();
     box.textContent = '';
     const h = document.createElement('h3'); h.textContent = (t.harm ? 'Armonía · ' : '') + `Puntaje ${r.points} de 100 · ${scoreWord(r.points)}`;
-    const hs = document.createElement('p'); hs.className = 'note'; hs.textContent = `Afinación ${r.score}%.` + (prevBest != null ? (r.points > prevBest ? ' ¡Tu mejor marca en esta canción!' : ` Tu mejor marca acá: ${prevBest}.`) : '') + ' El puntaje suma afinación, notas altas y notas largas parejas, así podés comparar canciones.';
+    const hs = document.createElement('p'); hs.className = 'note'; hs.textContent = `Afinación ${r.score}%.` + (prevBest != null ? (r.points > prevBest ? ` ¡Tu mejor marca en esta canción, en ${toneLabel(t.semis || 0)}!` : ` Tu mejor marca acá: ${prevBest}, en ${toneLabel(lastBestSemis)}.`) : '') + ' El puntaje suma afinación, notas altas y notas largas parejas, así podés comparar canciones.';
     const ul = document.createElement('ul');
     for (const tip of r.tips) { const li = document.createElement('li'); li.textContent = tip; ul.appendChild(li); }
     const row = document.createElement('div'); row.className = 'row';
@@ -1068,8 +1085,19 @@ async function coachTake(t) {
 async function toneAdvice(r, t) {
   if (!S.song || !S.guide) return null;
   const rec = await idbGet('songs', S.song.id) || {}, semis = t.semis || 0;
-  if (rec.toneSaid) return null;
   const patch = {};
+  // si es la primera toma en un tono nuevo y ya hay tomas en otros tonos: en cuál te salió mejor
+  const all = ((await takesFor(S.song.id)) || []).filter((x) => x.points != null && !x.harm && x !== t && x.id !== t.id);
+  if (all.length && !all.some((x) => (x.semis || 0) === semis)) {
+    const best = new Map(); for (const x of all) best.set(x.semis || 0, Math.max(best.get(x.semis || 0) ?? 0, x.points));
+    let os = null, op = -1; for (const [k, v] of best) if (v > op) { op = v; os = k; }
+    const cur = r.points;
+    if (cur >= op + 5) return { text: `Te salió mejor en este tono, ${toneLabel(semis)}, con ${cur} puntos, que en ${toneLabel(os)}, con ${op}.`, target: null };
+    if (op >= cur + 5) return { text: `Te salió mejor en ${toneLabel(os)}, con ${op} puntos, que en este tono, con ${cur}. Te conviene volver a ese.`, target: os };
+    if (Math.abs(os - semis) >= 2) { const mid = Math.round((os + semis) / 2); return { text: `En ${toneLabel(semis)} y en ${toneLabel(os)} te salió parecido (${cur} y ${op} puntos). Probá uno intermedio: ${toneLabel(mid)}.`, target: mid }; }
+    return { text: `En ${toneLabel(semis)} y en ${toneLabel(os)} te salió parecido (${cur} y ${op} puntos): cualquiera de los dos te queda bien.`, target: null };
+  }
+  if (rec.toneSaid) return null;
   const say = (to, why) => {
     to = Math.max(-7, Math.min(7, to)); if (to === semis) return null;
     const n = Math.abs(to - semis); patch.toneSaid = { from: semis, to, at: Date.now() };
@@ -1300,14 +1328,15 @@ async function renderLibrary() {
     const nm = document.createElement('div'); nm.className = 'nm';
     const b = document.createElement('b'); b.textContent = s.name;
     const m = document.createElement('small'); const n = takes.filter((t) => t.songId === s.id).length;
-    m.textContent = `${s.best != null && s.bestSemis ? `mejor toma en tono ${s.bestSemis > 0 ? '+' : ''}${s.bestSemis} · ` : ''}${fmt(s.duration)} · ${s.vocL ? 'voz separada' : 'sin separar'}${s.key ? ' · ' + keyName(s.key.pc, s.key.mode) : ''}${n ? ` · ${n} toma${n > 1 ? 's' : ''}` : ''}`;
+    m.textContent = `${fmt(s.duration)} · ${s.vocL ? 'voz separada' : 'sin separar'}${s.key ? ' · ' + keyName(s.key.pc, s.key.mode) : ''}${n ? ` · ${n} toma${n > 1 ? 's' : ''}` : ''}`;
     nm.append(b, m);
     nm.onclick = () => loadFile(s.file, s);
     const th = document.createElement('div'); th.className = 'thumb'; th.textContent = s.vocL ? '🎤' : '♪'; th.onclick = nm.onclick;
     const del = btn('🗑', async () => { if (!confirm('¿Borrar "' + s.name + '" de este dispositivo?')) return; await idbDel('songs', s.id); for (const t of takes.filter((t) => t.songId === s.id)) await idbDel('takes', t.id); renderLibrary(); });
     del.setAttribute('aria-label', 'Borrar ' + s.name);
     const best = document.createElement('div'); best.className = 'best'; best.onclick = nm.onclick;
-    if (s.best != null) { const v = document.createElement('b'); v.textContent = s.best; const l = document.createElement('small'); l.textContent = 'mejor toma'; best.append(v, l); best.setAttribute('aria-label', `Tu mejor toma: ${s.best} de 100`); }
+    const tl = (st) => { const n = (st > 0 ? '+' : '') + st; return s.key ? `${n} (${keyEs(s.key.pc + st, s.key.mode)})` : (st ? n : 'original'); };
+    if (s.best != null) { const v = document.createElement('b'); v.textContent = s.best; const l = document.createElement('small'); l.textContent = 'mejor toma'; const k = document.createElement('small'); k.textContent = tl(s.bestSemis || 0); best.append(v, l, k); best.setAttribute('aria-label', `Tu mejor toma: ${s.best} de 100`); }
     else { const l = document.createElement('small'); l.textContent = 'sin tomas'; best.append(l); }
     li.append(th, nm, best, del); ul.appendChild(li);
   }
@@ -1626,7 +1655,7 @@ function renderLyrics() {
   el.textContent = ''; el.classList.toggle('sync', !!S.lyrSync);
   if (has && S.lyrSync) {
     const lines = S.lyrics.split('\n');
-    lines.forEach((ln, i) => { const d = document.createElement('div'); d.className = 'ln'; d.textContent = ln || ' '; const sg = S.lyrSync[i]; if (sg) { d.dataset.t = sg.start; d.onclick = () => { seek(sg.start); if (!P.playing) play(sg.start); }; } el.appendChild(d); });
+    lines.forEach((ln, i) => { const d = document.createElement('div'); d.className = 'ln'; d.textContent = ln || ' '; const sg = S.lyrSync[i]; if (sg) d.dataset.t = sg.start; el.appendChild(d); });
   } else if (has) el.textContent = S.lyrics.trim();
   $('lyrEmpty').hidden = has; el.scrollTop = 0;
   $('lyrAutoBtn').disabled = !S.voc;
@@ -1646,15 +1675,12 @@ $('lyrAutoBtn').onclick = async () => {
     if (SEP_FN) {
       const fd = new FormData(); fd.append('audio', new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })); fd.append('tipo', 'letra'); fd.append('duracion', String(Math.round(S.song.duration || 0)));
       const d = await fnCall('', { method: 'POST', body: fd });
-      let fails = 0;
-      for (;;) {
-        await sleep(3000);
-        let st; try { st = await fnCall('?id=' + encodeURIComponent(d.id)); fails = 0; } catch (e) { if (++fails > 15) throw e; continue; }
-        if (st.status === 'succeeded') { segs = st.segmentos || []; break; }
-        if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
-      }
+      // el trabajo sigue en el servidor aunque salgas de la app: guardo su id para retomarlo al volver
+      try { localStorage.setItem('ensayo.lyr.' + S.song.id, JSON.stringify({ id: d.id, at: Date.now() })); } catch {}
+      segs = await pollLyrics(S.song.id, d.id);
+      if (!segs) return;
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=21');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=23');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;
@@ -1665,13 +1691,38 @@ $('lyrAutoBtn').onclick = async () => {
     segs = res?.segments || [];
     }
     if (!segs.length) throw new Error('no se entendió ninguna palabra');
-    $('lyrText').value = segs.map((x) => x.text).join('\n');
-    S.lyrSync = segs.map((x) => ({ start: x.start, end: x.end }));
-    S.lyrics = $('lyrText').value; await saveMeta({ lyrics: S.lyrics, lyrSync: S.lyrSync }); renderLyrics();
+    if (!SEP_FN) await applyLyrics(S.song.id, segs);
     note.textContent = 'Listo y guardada. Si ves errores, corregilos acá sin agregar ni sacar renglones (así no se pierden los tiempos) y tocá Guardar.';
   } catch (e) { note.textContent = 'No pude sacar la letra: ' + (e.message || e) + '. Podés pegarla a mano.'; }
   finally { clearInterval(tick); b.disabled = !S.voc; try { wake?.release(); } catch {} }
 };
+// espera el resultado de la letra automática y lo guarda en esa canción (aunque estés en otra)
+const lyrPolls = new Set();
+async function pollLyrics(songId, id) {
+  if (lyrPolls.has(id)) return null; lyrPolls.add(id);
+  try {
+    let fails = 0;
+    for (;;) {
+      await sleep(3000);
+      let st; try { st = await fnCall('?id=' + encodeURIComponent(id)); fails = 0; } catch (e) { if (++fails > 15) throw e; continue; }
+      if (st.status === 'succeeded') { const segs = st.segmentos || []; if (segs.length) await applyLyrics(songId, segs); return segs; }
+      if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
+    }
+  } finally { lyrPolls.delete(id); try { localStorage.removeItem('ensayo.lyr.' + songId); } catch {} }
+}
+async function applyLyrics(songId, segs) {
+  const lyrics = segs.map((x) => x.text).join('\n'), lyrSync = segs.map((x) => ({ start: x.start, end: x.end }));
+  const rec = await idbGet('songs', songId); if (rec) { rec.lyrics = lyrics; rec.lyrSync = lyrSync; await idbPut('songs', rec); }
+  if (S.song?.id === songId) { S.lyrics = lyrics; S.lyrSync = lyrSync; $('lyrText').value = lyrics; renderLyrics(); }
+}
+function resumeLyrics(songId) {
+  if (!SEP_FN) return;
+  let p = null; try { p = JSON.parse(localStorage.getItem('ensayo.lyr.' + songId) || 'null'); } catch {}
+  if (!p || Date.now() - p.at > 50 * 60 * 1000) { try { localStorage.removeItem('ensayo.lyr.' + songId); } catch {} return; }
+  toast('Sigo sacando la letra de esta canción; aparece sola cuando esté.');
+  pollLyrics(songId, p.id).then((segs) => { if (segs?.length && S.song?.id === songId) toast('Listo: ya está la letra.'); }).catch(() => {});
+}
+
 $('lyrSave').onclick = async () => {
   const txt = $('lyrText').value;
   // si cambió la cantidad de renglones, ya no sabemos en qué momento va cada uno
