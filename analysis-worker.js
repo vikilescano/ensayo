@@ -1,5 +1,5 @@
 // Ensayo: analysis worker (guide pitch track + key).
-import { pitchTrack, detectKey } from './audio-utils.js?v=17';
+import { pitchTrack, detectKey } from './audio-utils.js?v=18';
 self.onmessage = (e) => {
   const { id, kind, mono, sr } = e.data;
   try {

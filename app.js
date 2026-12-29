@@ -1,13 +1,13 @@
 // Ensayo: karaoke, cambio de tono y práctica de canto. Todo corre en el navegador.
-import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=17';
+import { noteName, keyName, midiToHz, hzToMidi, yin, toI16, fromI16, cleanGuide } from './audio-utils.js?v=18';
 import { SERVER_SPACE, SUPABASE_URL, SUPABASE_KEY } from './config.js';
 const SEP_FN = SUPABASE_URL && SUPABASE_KEY ? SUPABASE_URL.replace(/\/+$/, '') + '/functions/v1/separar' : '';
-import { analyzeTake, suggestKey, shiftFromTake, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=17';
-import { buildHarmonies, synthHarmony } from './harmony.js?v=17';
+import { analyzeTake, suggestKey, shiftFromTake, loadRange, saveRange, needsSummary, recordNeeds } from './coach.js?v=18';
+import { buildHarmonies, synthHarmony } from './harmony.js?v=18';
 
 {
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = '17';
+const APP_VERSION = '18';
 // si hay una versión más nueva en el sitio, recargamos una vez para no quedar con la guardada
 (async () => {
   try {
@@ -104,7 +104,7 @@ function encodeMp3(channels, sr, onP, kbps = 192) {
 // ---------- analysis worker ----------
 let anW = null, anId = 0; const anJobs = new Map();
 function analyze(kind, mono, sr) {
-  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=17', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
+  if (!anW) { anW = new Worker(new URL('./analysis-worker.js?v=18', import.meta.url), { type: 'module' }); anW.onmessage = (e) => { const j = anJobs.get(e.data.id); anJobs.delete(e.data.id); e.data.ok ? j.res(e.data) : j.rej(new Error(e.data.message)); }; }
   return new Promise((res, rej) => { const id = ++anId; anJobs.set(id, { res, rej }); anW.postMessage({ id, kind, mono, sr }); });
 }
 const monoOf = (ch) => { const n = ch[0].length, m = new Float32Array(n); const r = ch[1] || ch[0]; for (let i = 0; i < n; i++) m[i] = 0.5 * (ch[0][i] + r[i]); return m; };
@@ -452,7 +452,7 @@ function choose(title, text, a, b) {
 }
 async function runServer(songId) {
   setSep('Conectando con el servidor…', 0.03);
-  const { Client, handle_file } = await import('./lib/gradio-client.js?v=17');
+  const { Client, handle_file } = await import('./lib/gradio-client.js?v=18');
   const app = await Promise.race([Client.connect(SERVER_SPACE, { events: ['data', 'status', 'log'] }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 60000))]);
   if (SEP.cancel) throw new Error('cancelled');
   setSep('Subiendo la canción…', 0.08);
@@ -1220,23 +1220,28 @@ addEventListener('keydown', (e) => {
 async function renderLibrary() {
   const ul = $('lib'); ul.textContent = '';
   const byScore = $('libSort')?.value === 'score';
-  const songs = ((await idbAll('songs')) || []).sort((a, b) => byScore ? ((b.best ?? -1) - (a.best ?? -1)) || (b.addedAt - a.addedAt) : b.addedAt - a.addedAt);
-  $('libSortRow').hidden = !songs.some((x) => x.best != null);
   const takes = (await idbAll('takes')) || [];
+  // mejor puntaje de cada canción: el guardado o el de su mejor toma
+  const songs0 = (await idbAll('songs')) || [];
+  for (const s of songs0) { for (const t of takes) if (t.songId === s.id && t.points != null && (s.best == null || t.points > s.best)) { s.best = t.points; s.bestSemis = t.semis || 0; } }
+  const songs = songs0.sort((a, b) => byScore ? ((b.best ?? -1) - (a.best ?? -1)) || (b.addedAt - a.addedAt) : b.addedAt - a.addedAt);
+  $('libSortRow').hidden = !songs.some((x) => x.best != null);
   if (!songs.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = (await db()) ? 'Todavía no agregaste canciones. Tocá "Agregar canción" y elegí un archivo de música de tu celular o compu.' : 'Este navegador no deja guardar canciones. Igual podés usar la app: agregá la canción cada vez.'; ul.appendChild(li); }
   for (const s of songs) {
     const li = document.createElement('li');
     const nm = document.createElement('div'); nm.className = 'nm';
     const b = document.createElement('b'); b.textContent = s.name;
     const m = document.createElement('small'); const n = takes.filter((t) => t.songId === s.id).length;
-    if (s.best != null) { const sc = document.createElement('span'); sc.className = 'pts'; sc.textContent = s.best; sc.title = 'Tu mejor puntaje en esta canción'; b.append(' ', sc); }
-    m.textContent = `${s.best != null ? `mejor puntaje ${s.best}` + (s.bestSemis ? ` en tono ${s.bestSemis > 0 ? '+' : ''}${s.bestSemis}` : '') + ' · ' : ''}${fmt(s.duration)} · ${s.vocL ? 'voz separada' : 'sin separar'}${s.key ? ' · ' + keyName(s.key.pc, s.key.mode) : ''}${n ? ` · ${n} toma${n > 1 ? 's' : ''}` : ''}`;
+    m.textContent = `${s.best != null && s.bestSemis ? `mejor toma en tono ${s.bestSemis > 0 ? '+' : ''}${s.bestSemis} · ` : ''}${fmt(s.duration)} · ${s.vocL ? 'voz separada' : 'sin separar'}${s.key ? ' · ' + keyName(s.key.pc, s.key.mode) : ''}${n ? ` · ${n} toma${n > 1 ? 's' : ''}` : ''}`;
     nm.append(b, m);
     nm.onclick = () => loadFile(s.file, s);
     const th = document.createElement('div'); th.className = 'thumb'; th.textContent = s.vocL ? '🎤' : '♪'; th.onclick = nm.onclick;
     const del = btn('🗑', async () => { if (!confirm('¿Borrar "' + s.name + '" de este dispositivo?')) return; await idbDel('songs', s.id); for (const t of takes.filter((t) => t.songId === s.id)) await idbDel('takes', t.id); renderLibrary(); });
     del.setAttribute('aria-label', 'Borrar ' + s.name);
-    li.append(th, nm, del); ul.appendChild(li);
+    const best = document.createElement('div'); best.className = 'best'; best.onclick = nm.onclick;
+    if (s.best != null) { const v = document.createElement('b'); v.textContent = s.best; const l = document.createElement('small'); l.textContent = 'mejor toma'; best.append(v, l); best.setAttribute('aria-label', `Tu mejor toma: ${s.best} de 100`); }
+    else { const l = document.createElement('small'); l.textContent = 'sin tomas'; best.append(l); }
+    li.append(th, nm, best, del); ul.appendChild(li);
   }
   try { const est = await navigator.storage?.estimate?.(); if (est) $('storage').textContent = `Usando ${Math.round(est.usage / 1e6)} MB de este navegador`; } catch {}
 }
@@ -1555,10 +1560,10 @@ function renderLyrics() {
     const lines = S.lyrics.split('\n');
     lines.forEach((ln, i) => { const d = document.createElement('div'); d.className = 'ln'; d.textContent = ln || ' '; const sg = S.lyrSync[i]; if (sg) { d.dataset.t = sg.start; d.onclick = () => { seek(sg.start); if (!P.playing) play(sg.start); }; } el.appendChild(d); });
   } else if (has) el.textContent = S.lyrics.trim();
-  $('lyrEmpty').hidden = has; el.scrollTop = 0; $('ytChip').hidden = !S.yt;
+  $('lyrEmpty').hidden = has; el.scrollTop = 0;
   $('lyrAutoBtn').disabled = !S.voc;
 }
-function openLyrics() { $('lyrAutoBtn').disabled = !S.voc; $('lyrAutoNote').textContent = S.voc ? 'La app escucha la voz separada y escribe la letra con el momento de cada renglón, como Moises. Puede tener errores: después la corregís.' : 'Para sacarla automáticamente, primero tocá "Sacar la voz".'; $('lyrText').value = S.lyrics || ''; $('lyrYt').value = S.yt ? 'https://youtu.be/' + S.yt : ''; $('lyrAuto').checked = S.lyrAuto !== false; openSheet('lyrSheet'); }
+function openLyrics() { $('lyrAutoBtn').disabled = !S.voc; $('lyrAutoNote').textContent = S.voc ? 'La app escucha la voz separada y escribe la letra con el momento de cada renglón, como Moises. Puede tener errores: después la corregís.' : 'Para sacarla automáticamente, primero tocá "Sacar la voz".'; $('lyrText').value = S.lyrics || ''; $('lyrAuto').checked = S.lyrAuto !== false; openSheet('lyrSheet'); }
 $('mp3Help').onclick = (e) => { e.preventDefault(); $('mp3Steps').hidden = !$('mp3Steps').hidden; };
 $('lyrBtn').onclick = openLyrics; $('lyrAdd').onclick = openLyrics;
 $('lyrAutoBtn').onclick = async () => {
@@ -1581,7 +1586,7 @@ $('lyrAutoBtn').onclick = async () => {
         if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.error || 'el trabajo no terminó');
       }
     } else {
-    const { Client, handle_file } = await import('./lib/gradio-client.js?v=17');
+    const { Client, handle_file } = await import('./lib/gradio-client.js?v=18');
     const app = await Client.connect(SERVER_SPACE, { events: ['data', 'status'] });
     const job = app.submit('/transcribir', [handle_file(new File([mp3], 'voz.mp3', { type: 'audio/mpeg' })), '']);
     let res = null;
@@ -1600,20 +1605,13 @@ $('lyrAutoBtn').onclick = async () => {
   finally { clearInterval(tick); b.disabled = !S.voc; try { wake?.release(); } catch {} }
 };
 $('lyrSave').onclick = async () => {
-  const u = $('lyrYt').value.trim(); let yt = '';
-  if (u) { yt = ytId(u); if (!yt) return toast('No reconozco ese link de YouTube.'); }
   const txt = $('lyrText').value;
   // si cambió la cantidad de renglones, ya no sabemos en qué momento va cada uno
   if (S.lyrSync && txt.split('\n').length !== S.lyrSync.length) S.lyrSync = null;
-  S.lyrics = txt; S.yt = yt; S.lyrAuto = $('lyrAuto').checked;
-  await saveMeta({ lyrics: S.lyrics, lyrSync: S.lyrSync, yt: S.yt, lyrAuto: S.lyrAuto }); closeSheets(); renderLyrics(); toast('Guardado.');
+  S.lyrics = txt; S.lyrAuto = $('lyrAuto').checked;
+  await saveMeta({ lyrics: S.lyrics, lyrSync: S.lyrSync, lyrAuto: S.lyrAuto }); closeSheets(); renderLyrics(); toast('Guardado.');
 };
-$('ytChip').onclick = () => {
-  if (!S.yt) return; pause();
-  const ifr = document.createElement('iframe'); ifr.src = `https://www.youtube-nocookie.com/embed/${S.yt}?autoplay=1&rel=0`; ifr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; ifr.allowFullscreen = true; ifr.title = 'Video de referencia';
-  $('ytBox').replaceChildren(ifr); openSheet('ytSheet');
-};
-$('ytSheet').addEventListener('click', () => { if ($('ytSheet').hidden) $('ytBox').replaceChildren(); });
+
 let lyrTouch = 0;
 for (const ev of ['wheel', 'touchstart', 'pointerdown']) $('lyr').addEventListener(ev, () => { lyrTouch = performance.now(); }, { passive: true });
 setInterval(() => {

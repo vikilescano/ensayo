@@ -84,6 +84,9 @@ nav.bottom button[aria-selected=true]{background:var(--panel2);color:var(--ink)}
 .ytbox{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
 .ytbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 textarea.lyrtext{width:100%;min-height:38vh;font:500 17px/1.45 Archivo;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);box-sizing:border-box}
+.best{display:grid;justify-items:center;line-height:1;min-width:52px;cursor:pointer}
+.best b{font:800 24px/1 "Archivo Narrow";color:var(--red2)}
+.best small{font-size:10px;color:var(--mut, inherit);opacity:.8;margin-top:2px;white-space:nowrap}
 .pts{display:inline-block;min-width:30px;padding:1px 7px;margin-left:4px;border-radius:99px;background:var(--red);color:#fff;font:700 13px/1.5 Archivo;text-align:center;vertical-align:middle}
 .score{position:absolute;right:12px;top:8px;text-align:right;font:600 12px Archivo;color:var(--mute);pointer-events:none}
 .score b{display:block;font:800 26px/1 "Archivo Narrow";color:var(--ink)}
@@ -239,7 +242,6 @@ footer a{color:inherit}
         <div class="readout" hidden><div>Melodía<b id="tgtNote">—</b></div><div class="you">Vos<b id="youNote">—</b></div></div>
         <div class="lyr" id="lyr" tabindex="0" aria-label="Letra de la canción"></div>
         <div class="lyrempty" id="lyrEmpty"><button class="btn" id="lyrAdd">＋ Agregar la letra</button><span class="note">Sacala sola de la voz o pegala vos. Queda guardada con la canción.</span></div>
-        <button class="ytchip" id="ytChip" hidden>▶ Video de referencia</button>
         <div class="score" id="scoreBox" hidden>Afinación<b id="score">—</b></div>
       </div>
 
@@ -474,24 +476,13 @@ footer a{color:inherit}
 <div class="sheetbg" id="lyrSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lyrTitle">
     <div class="grab"></div>
-    <h2 id="lyrTitle">Letra y video</h2>
+    <h2 id="lyrTitle">Letra</h2>
     <p class="note">Sacala automáticamente de la voz o pegala a mano (por ejemplo, de tu cancionero).</p>
     <button class="btn" id="lyrAutoBtn">✨ Sacar la letra de la voz (automático)</button>
     <p class="note" id="lyrAutoNote">La app escucha la voz separada y escribe la letra con los tiempos de cada renglón, como Moises. Puede tener errores: después la corregís.</p>
     <textarea class="lyrtext" id="lyrText" placeholder="Pegá acá la letra…"></textarea>
     <label class="switch"><input type="checkbox" id="lyrAuto" checked> Que la letra avance sola con la canción</label>
-    <label class="note" for="lyrYt">Video de YouTube de referencia (opcional)</label>
-    <input id="lyrYt" class="gin" inputmode="url" placeholder="Pegá el link de YouTube">
-    <p class="note">El video se mira dentro de la app, como en YouTube. Sirve para ver cómo la canta alguien, pero no se le puede sacar la voz ni cambiar el tono.</p>
     <div class="row"><button class="btn primary" id="lyrSave">Guardar</button><button class="btn" data-close>Cancelar</button></div>
-  </div>
-</div>
-
-<div class="sheetbg" id="ytSheet" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Video de referencia">
-    <div class="grab"></div>
-    <div class="ytbox" id="ytBox"></div>
-    <button class="btn" data-close>Cerrar</button>
   </div>
 </div>
 
@@ -525,7 +516,7 @@ footer a{color:inherit}
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 <script type="module" src="group.js"></script>
 </body>
 </html>
